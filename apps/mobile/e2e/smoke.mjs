@@ -107,13 +107,19 @@ try {
   await tid('home-screen').waitFor(T)
   await page.getByTestId('home-username').getByText(username).waitFor(T)
   await page.getByTestId('home-balance').getByText('10.000 ak').waitFor()
-  await tid('season-card').getByText(/SEZON \d+ · GÜN \d+\/30/).waitFor()
+  await tid('season-card').getByText(/Sezon \d+ · \d+\. Gün/).waitFor()
   await tid('unread-count').getByText('1').waitFor()
   await tid('tx-row').first().getByText('Başlangıç sermayesi').waitFor()
   await tid('agenda-card').getByText(`${username} vatandaş oldu`).waitFor()
   await tid('task-dynasty').getByText('Bir hanedana katıl', { exact: true }).waitFor()
   await noOverflow('ana sayfa')
   await shot('04-ana-sayfa')
+  if (SHOTS) {
+    const vp = page.viewportSize()
+    await page.setViewportSize({ width: vp.width, height: 3000 })
+    await shot('04-ana-sayfa-tam')
+    await page.setViewportSize(vp)
+  }
   ok('ana sayfa: servet 10.000 ak, sezon, görevler, işlem, bildirim ve gündem gerçek veriden geliyor')
 
   // 5) Bildirimler

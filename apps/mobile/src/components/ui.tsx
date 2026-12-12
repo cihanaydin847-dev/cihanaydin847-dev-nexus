@@ -65,6 +65,7 @@ export function Screen({
   scroll = true,
   edges = ['top'],
   testID,
+  padded = true,
 }: {
   children: ReactNode
   refreshing?: boolean
@@ -72,8 +73,10 @@ export function Screen({
   scroll?: boolean
   edges?: Array<'top' | 'bottom' | 'left' | 'right'>
   testID?: string
+  /** false: kenar boşluğu ve üst boşluk olmadan tam genişlik (görselli başlıklar için) */
+  padded?: boolean
 }) {
-  const inner = <View style={styles.content}>{children}</View>
+  const inner = <View style={[styles.content, !padded && { paddingHorizontal: 0, paddingTop: 0 }]}>{children}</View>
   return (
     <SafeAreaView style={styles.screen} edges={edges} testID={testID}>
       {scroll ? (
