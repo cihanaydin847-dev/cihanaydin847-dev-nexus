@@ -1,0 +1,1123 @@
+// HANEDAN ONLINE — veritabanı şeması (PostgreSQL)
+// Prisma ile yönetilmeyen veritabanı kuralları (çift taraflı defter tetikleyicileri,
+// değiştirilemez kayıtlar, bakiye kısıtları) migration SQL dosyalarında tanımlıdır.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// Kullanıcı ve oturum
+// -----------------------------------------------------------------------------
+
+enum Role {
+  PLAYER
+  MODERATOR
+  ADMIN
+  SUPERADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+model User {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  email        String     @unique @db.VarChar(254)
+  passwordHash String     @map("password_hash")
+  role         Role       @default(PLAYER)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz(3)
+
+  profile       PlayerProfile?
+  sessions      Session[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+/// Yenileme (refresh) token'ı başına bir oturum. Token'ın yalnızca SHA-256 özeti saklanır.
+/// Her yenilemede token döner (rotation); eski token tekrar kullanılırsa tüm aile iptal edilir.
+model Session {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.Char(64)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokeReason String?   @map("revoke_reason") @db.VarChar(40)
+  replacedById String?   @unique @map("replaced_by_id") @db.Uuid
+  userAgent    String?   @map("user_agent") @db.VarChar(300)
+  ip           String?   @db.VarChar(64)
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy Session? @relation("SessionRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces   Session? @relation("SessionRotation")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+// -----------------------------------------------------------------------------
+// Vatandaş profili
+// -----------------------------------------------------------------------------
+
+enum CitizenStatus {
+  CITIZEN
+}
+
+model PlayerProfile {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  userId        String        @unique @map("user_id") @db.Uuid
+  /// Gösterilen oyuncu adı (büyük/küçük harf korunur)
+  username      String        @db.VarChar(20)
+  /// Benzersizlik anahtarı: Türkçe kurallarla küçük harfe çevrilmiş ad
+  usernameKey   String        @unique @map("username_key") @db.VarChar(20)
+  avatar        Int           @default(0) @db.SmallInt
+  bio           String        @default("") @db.VarChar(280)
+  /// Boşluksuz sıra numarası (1, 2, 3 …); vatandaşlık işleminde kilit altında verilir
+  citizenNo     Int           @unique @map("citizen_no")
+  citizenStatus CitizenStatus @default(CITIZEN) @map("citizen_status")
+  prestige      Int           @default(0)
+  reputation    Int           @default(0)
+  /// 0-100 arası; herkes nötr 50 ile başlar, ihanet ve sadakat davranışlarıyla değişir
+  loyalty       Int           @default(50) @db.SmallInt
+  joinedAt      DateTime      @default(now()) @map("joined_at") @db.Timestamptz(3)
+  lastSeenAt    DateTime      @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  accounts      Account[]
+  historyEvents HistoryEvent[]
+
+  memberships         DynastyMember[]
+  foundedDynasties    Dynasty[]            @relation("DynastyFounder")
+  invitesReceived     DynastyInvite[]      @relation("InviteInvitee")
+  invitesSent         DynastyInvite[]      @relation("InviteInviter")
+  applications        DynastyApplication[] @relation("ApplicationApplicant")
+  applicationsHandled DynastyApplication[] @relation("ApplicationDecider")
+
+  jobListingsCreated  JobListing[]         @relation("ListingCreator")
+  jobListingsOwned    JobListing[]         @relation("ListingEmployerPlayer")
+  jobApplications     JobApplication[]     @relation("JobApplicant")
+  contractsAsEmployee EmploymentContract[] @relation("ContractEmployee")
+  contractsAsEmployer EmploymentContract[] @relation("ContractEmployerPlayer")
+  reviewsWritten      EmployerReview[]     @relation("ReviewAuthor")
+  reviewsReceived     EmployerReview[]     @relation("ReviewEmployerPlayer")
+  loanRequests        LoanRequest[]
+  loanOffersMade      LoanOffer[]          @relation("OfferLender")
+  loanOffersReceived  LoanOffer[]          @relation("OfferBorrower")
+  loansLent           Loan[]               @relation("LoanLender")
+  loansBorrowed       Loan[]               @relation("LoanBorrower")
+
+  companiesFounded    Company[]            @relation("CompanyFounder")
+  companyRoles        CompanyOfficer[]
+  shareHoldings       ShareHolding[]
+  proposalsMade       CompanyProposal[]    @relation("ProposalProposer")
+  proposalsTargeted   CompanyProposal[]    @relation("ProposalTarget")
+  proposalVotes       ProposalVote[]
+  shareOrders         ShareOrder[]
+  sharesBought        ShareTrade[]         @relation("TradeBuyer")
+  sharesSold          ShareTrade[]         @relation("TradeSeller")
+  purchases           Sale[]               @relation("SaleBuyerPlayer")
+  purchasesMade       Sale[]               @relation("SaleActor")
+  tradeContractsPayer TradeContract[]      @relation("TradePayerPlayer")
+  tradeContractsPayee TradeContract[]      @relation("TradePayeePlayer")
+  tradeContractsMade  TradeContract[]      @relation("TradeCreator")
+
+  @@index([lastSeenAt(sort: Desc)])
+  @@map("player_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// Ekonomi: çift taraflı muhasebe
+// -----------------------------------------------------------------------------
+
+enum AccountOwnerType {
+  PLAYER
+  DYNASTY
+  COMPANY
+  SYSTEM
+}
+
+enum AccountKind {
+  MAIN
+  SAVINGS
+  SYSTEM
+}
+
+/// Banka hesabı. `balance` yalnızca defter kaydı tetikleyicisiyle değişir (doğrudan güncelleme reddedilir).
+model Account {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  /// HN + 10 hane; veritabanı dizisinden üretilir
+  number        String           @unique @default(dbgenerated("('HN'::text || lpad((nextval('account_number_seq'::regclass))::text, 10, '0'::text))")) @db.VarChar(16)
+  ownerType     AccountOwnerType @map("owner_type")
+  kind          AccountKind      @default(MAIN)
+  playerId      String?          @map("player_id") @db.Uuid
+  dynastyId     String?          @map("dynasty_id") @db.Uuid
+  companyId     String?          @map("company_id") @db.Uuid
+  /// Sistem hesapları için sabit kod (ör. MINT)
+  systemCode    String?          @unique @map("system_code") @db.VarChar(32)
+  name          String           @db.VarChar(80)
+  balance       BigInt           @default(0)
+  allowNegative Boolean          @default(false) @map("allow_negative")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  player  PlayerProfile? @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  dynasty Dynasty?       @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
+  company Company?       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  entries LedgerEntry[]
+
+  @@unique([playerId, kind])
+  @@unique([dynastyId, kind])
+  @@unique([companyId, kind])
+  @@map("accounts")
+}
+
+enum LedgerTxType {
+  STARTING_GRANT
+  TRANSFER
+  ADMIN_ADJUSTMENT
+  REVERSAL
+  DYNASTY_FOUNDING_FEE
+  DYNASTY_DEPOSIT
+  DYNASTY_PAYOUT
+  DYNASTY_BONUS
+  DYNASTY_DISSOLUTION
+  SALARY
+  SAVINGS_DEPOSIT
+  SAVINGS_WITHDRAWAL
+  LOAN_DISBURSEMENT
+  LOAN_REPAYMENT
+  COMPANY_FOUNDING
+  COMPANY_DEPOSIT
+  SHARE_TRADE
+  DIVIDEND
+  COMPANY_SALE
+  TRADE_PAYMENT
+  COMPANY_LIQUIDATION
+}
+
+/// Bir ekonomik işlem. Girişlerinin toplamı her zaman sıfırdır; kayıtlar değiştirilemez/silinemez.
+model LedgerTransaction {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  type              LedgerTxType
+  /// Aynı işlemin iki kez işlenmesini engeller
+  idempotencyKey    String       @unique @map("idempotency_key") @db.VarChar(120)
+  description       String       @db.VarChar(200)
+  initiatedByUserId String?      @map("initiated_by_user_id") @db.Uuid
+  /// İptal/iade işlemleri, iptal ettikleri işlemi gösterir
+  reversesId        String?      @unique @map("reverses_id") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reverses   LedgerTransaction? @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy LedgerTransaction? @relation("Reversal")
+  entries    LedgerEntry[]
+
+  @@index([createdAt(sort: Desc)])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            BigInt   @id @default(autoincrement())
+  transactionId String   @map("transaction_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  /// Pozitif: hesaba giriş, negatif: hesaptan çıkış
+  amount        BigInt
+  /// Kayıt anındaki hesap bakiyesi (tetikleyici doldurur)
+  balanceAfter  BigInt   @default(0) @map("balance_after")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account     Account           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, id(sort: Desc)])
+  @@index([transactionId])
+  @@map("ledger_entries")
+}
+
+// -----------------------------------------------------------------------------
+// Sezon
+// -----------------------------------------------------------------------------
+
+enum SeasonStatus {
+  ACTIVE
+  FINISHED
+}
+
+model Season {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  number    Int          @unique
+  startsAt  DateTime     @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime     @map("ends_at") @db.Timestamptz(3)
+  status    SeasonStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  historyEvents HistoryEvent[]
+
+  @@map("seasons")
+}
+
+// -----------------------------------------------------------------------------
+// Bildirimler, dünya olayları, denetim ve sistem kayıtları
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  kind      String    @db.VarChar(40)
+  title     String    @db.VarChar(120)
+  body      String    @db.VarChar(500)
+  data      Json      @default("{}")
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+/// Dünya gündemi ve tarih arşivi: yalnızca gerçek oyuncu eylemlerinden doğan olaylar.
+model HistoryEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  kind           String   @db.VarChar(40)
+  title          String   @db.VarChar(160)
+  body           String   @default("") @db.VarChar(500)
+  /// 1: sıradan, 2: önemli, 3: tarihî
+  importance     Int      @default(1) @db.SmallInt
+  actorProfileId String?  @map("actor_profile_id") @db.Uuid
+  seasonId       String?  @map("season_id") @db.Uuid
+  /// Olay bir hanedanın tarihine aitse
+  dynastyId      String?  @map("dynasty_id") @db.Uuid
+  /// Dünya gündeminde gösterilsin mi (false: yalnızca hanedan tarihinde)
+  isPublic       Boolean  @default(true) @map("is_public")
+  data           Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor   PlayerProfile? @relation(fields: [actorProfileId], references: [id], onDelete: SetNull)
+  season  Season?        @relation(fields: [seasonId], references: [id], onDelete: SetNull)
+  dynasty Dynasty?       @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([dynastyId, id(sort: Desc)])
+  @@index([seasonId, importance])
+  @@map("history_events")
+}
+
+/// Güvenlik ve yönetim denetim kaydı (değiştirilemez).
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(60)
+  targetType  String?  @map("target_type") @db.VarChar(40)
+  targetId    String?  @map("target_id") @db.VarChar(64)
+  ip          String?  @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(300)
+  meta        Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+/// Sunucu hata ve sistem olayları (yönetim panelinde incelenir).
+model SystemEvent {
+  id        BigInt   @id @default(autoincrement())
+  level     String   @db.VarChar(10)
+  source    String   @db.VarChar(60)
+  message   String   @db.VarChar(1000)
+  requestId String?  @map("request_id") @db.VarChar(64)
+  meta      Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("system_events")
+}
+
+// -----------------------------------------------------------------------------
+// Hanedan sistemi
+// -----------------------------------------------------------------------------
+
+enum DynastyStatus {
+  ACTIVE
+  DISSOLVED
+}
+
+enum JoinPolicy {
+  OPEN
+  APPLICATION
+  INVITE_ONLY
+}
+
+enum DynastyRole {
+  HEAD
+  CONSUL
+  ECONOMY_MINISTER
+  MEDIA_MINISTER
+  OPERATIONS_CHIEF
+  DIPLOMACY_CHIEF
+  BANNER_LORD
+  MEMBER
+}
+
+enum JoinedVia {
+  FOUNDER
+  INVITE
+  APPLICATION
+  OPEN
+  TRANSFER
+}
+
+enum LeaveReason {
+  LEFT
+  KICKED
+  TRANSFERRED
+  DISSOLVED
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+  CANCELLED
+}
+
+model Dynasty {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  name             String        @db.VarChar(32)
+  /// Benzersizlik anahtarı (Türkçe küçük harf). Dağılan hanedanların adları da korunur (tarih karışmasın).
+  nameKey          String        @unique @map("name_key") @db.VarChar(32)
+  emblem           Int           @db.SmallInt
+  motto            String        @default("") @db.VarChar(80)
+  description      String        @default("") @db.VarChar(500)
+  charter          String        @default("") @db.VarChar(2000)
+  joinPolicy       JoinPolicy    @default(APPLICATION) @map("join_policy")
+  status           DynastyStatus @default(ACTIVE)
+  /// Hanedan prestiji: şirket, seçim, medya ve sezon sistemleri geldikçe kazanılır (Aşama 6-11)
+  prestige         Int           @default(0)
+  founderProfileId String?       @map("founder_profile_id") @db.Uuid
+  foundedSeasonId  String?       @map("founded_season_id") @db.Uuid
+  foundedAt        DateTime      @default(now()) @map("founded_at") @db.Timestamptz(3)
+  dissolvedAt      DateTime?     @map("dissolved_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  founder      PlayerProfile?       @relation("DynastyFounder", fields: [founderProfileId], references: [id], onDelete: SetNull)
+  members      DynastyMember[]
+  invites      DynastyInvite[]
+  applications DynastyApplication[]
+  accounts     Account[]
+  history      HistoryEvent[]
+  jobListings  JobListing[]
+  contracts    EmploymentContract[]
+  reviews      EmployerReview[]
+
+  @@index([status, prestige(sort: Desc)])
+  @@map("dynasties")
+}
+
+/// Üyelik kaydı. Ayrılan üyenin kaydı silinmez (left_at dolar): hanedan ve oyuncu geçmişi korunur.
+/// Bir oyuncunun aynı anda yalnızca bir etkin üyeliği olabilir; bir hanedanın tek etkin reisi olur (kısmi benzersiz indeksler).
+model DynastyMember {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  dynastyId   String       @map("dynasty_id") @db.Uuid
+  playerId    String       @map("player_id") @db.Uuid
+  role        DynastyRole  @default(MEMBER)
+  joinedVia   JoinedVia    @map("joined_via")
+  joinedAt    DateTime     @default(now()) @map("joined_at") @db.Timestamptz(3)
+  leftAt      DateTime?    @map("left_at") @db.Timestamptz(3)
+  leaveReason LeaveReason? @map("leave_reason")
+
+  dynasty Dynasty       @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
+  player  PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Restrict)
+
+  @@index([dynastyId, leftAt])
+  @@index([playerId, joinedAt(sort: Desc)])
+  @@map("dynasty_members")
+}
+
+model DynastyInvite {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  dynastyId   String        @map("dynasty_id") @db.Uuid
+  inviteeId   String        @map("invitee_id") @db.Uuid
+  invitedById String?       @map("invited_by_id") @db.Uuid
+  role        DynastyRole   @default(MEMBER)
+  /// Kabul anında hanedan kasasından ödenecek katılım primi
+  bonus       BigInt        @default(0)
+  message     String        @default("") @db.VarChar(280)
+  status      RequestStatus @default(PENDING)
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt   DateTime?     @map("decided_at") @db.Timestamptz(3)
+
+  dynasty   Dynasty        @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
+  invitee   PlayerProfile  @relation("InviteInvitee", fields: [inviteeId], references: [id], onDelete: Restrict)
+  invitedBy PlayerProfile? @relation("InviteInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([inviteeId, status])
+  @@index([dynastyId, status])
+  @@map("dynasty_invites")
+}
+
+model DynastyApplication {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  dynastyId   String        @map("dynasty_id") @db.Uuid
+  applicantId String        @map("applicant_id") @db.Uuid
+  message     String        @default("") @db.VarChar(280)
+  status      RequestStatus @default(PENDING)
+  decidedById String?       @map("decided_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt   DateTime?     @map("decided_at") @db.Timestamptz(3)
+
+  dynasty   Dynasty        @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
+  applicant PlayerProfile  @relation("ApplicationApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
+  decidedBy PlayerProfile? @relation("ApplicationDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([dynastyId, status])
+  @@index([applicantId, status])
+  @@map("dynasty_applications")
+}
+
+// -----------------------------------------------------------------------------
+// Kariyer sistemi
+// -----------------------------------------------------------------------------
+
+enum Occupation {
+  LAWYER
+  JOURNALIST
+  BUSINESSPERSON
+  ENGINEER
+  FINANCE
+  MANAGER
+  SPORTS_MANAGER
+  POLITICIAN
+  DIPLOMAT
+  ACADEMIC
+  SECURITY
+  PUBLIC_ADMIN
+}
+
+/// İşveren türü. Şirketler Aşama 6'da eklenecek.
+enum EmployerType {
+  PLAYER
+  DYNASTY
+  COMPANY
+}
+
+enum ListingStatus {
+  OPEN
+  CLOSED
+  FILLED
+}
+
+enum JobApplicationStatus {
+  PENDING
+  OFFERED
+  ACCEPTED
+  REJECTED
+  DECLINED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum ContractStatus {
+  ACTIVE
+  ENDED
+}
+
+enum ContractEndReason {
+  RESIGNED
+  FIRED
+  EXPIRED
+  UNPAID
+  EMPLOYER_DISSOLVED
+  REPLACED
+}
+
+/// İş ilanı. İşveren ya bir oyuncu ya da oyuncuların yönettiği bir kurumdur (hanedan).
+model JobListing {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  employerType      EmployerType  @map("employer_type")
+  employerPlayerId  String?       @map("employer_player_id") @db.Uuid
+  employerDynastyId String?       @map("employer_dynasty_id") @db.Uuid
+  employerCompanyId String?       @map("employer_company_id") @db.Uuid
+  createdById       String?       @map("created_by_id") @db.Uuid
+  occupation        Occupation
+  title             String        @db.VarChar(60)
+  description       String        @default("") @db.VarChar(1000)
+  dailySalary       BigInt        @map("daily_salary")
+  openings          Int           @db.SmallInt
+  filled            Int           @default(0) @db.SmallInt
+  durationDays      Int?          @map("duration_days") @db.SmallInt
+  status            ListingStatus @default(OPEN)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt          DateTime?     @map("closed_at") @db.Timestamptz(3)
+
+  employerPlayer  PlayerProfile?       @relation("ListingEmployerPlayer", fields: [employerPlayerId], references: [id], onDelete: Restrict)
+  employerDynasty Dynasty?             @relation(fields: [employerDynastyId], references: [id], onDelete: Restrict)
+  employerCompany Company? @relation("ListingEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
+  createdBy       PlayerProfile?       @relation("ListingCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  applications    JobApplication[]
+  contracts       EmploymentContract[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([status, occupation])
+  @@index([employerPlayerId, status])
+  @@index([employerDynastyId, status])
+  @@index([employerCompanyId, status])
+  @@map("job_listings")
+}
+
+model JobApplication {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  listingId      String               @map("listing_id") @db.Uuid
+  applicantId    String               @map("applicant_id") @db.Uuid
+  message        String               @default("") @db.VarChar(500)
+  status         JobApplicationStatus @default(PENDING)
+  offerNote      String               @default("") @map("offer_note") @db.VarChar(280)
+  offerExpiresAt DateTime?            @map("offer_expires_at") @db.Timestamptz(3)
+  decidedById    String?              @map("decided_by_id") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt      DateTime?            @map("decided_at") @db.Timestamptz(3)
+
+  listing   JobListing    @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  applicant PlayerProfile @relation("JobApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
+
+  @@index([listingId, status])
+  @@index([applicantId, status])
+  @@map("job_applications")
+}
+
+/// İş sözleşmesi. Maaş her dönem sonunda işverenin hesabından ödenir. Kayıtlar silinmez: kariyer geçmişi buradan gelir.
+model EmploymentContract {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  listingId         String?            @map("listing_id") @db.Uuid
+  employeeId        String             @map("employee_id") @db.Uuid
+  employerType      EmployerType       @map("employer_type")
+  employerPlayerId  String?            @map("employer_player_id") @db.Uuid
+  employerDynastyId String?            @map("employer_dynasty_id") @db.Uuid
+  employerCompanyId String?            @map("employer_company_id") @db.Uuid
+  occupation        Occupation
+  title             String             @db.VarChar(60)
+  dailySalary       BigInt             @map("daily_salary")
+  startedAt         DateTime           @default(now()) @map("started_at") @db.Timestamptz(3)
+  endsAt            DateTime?          @map("ends_at") @db.Timestamptz(3)
+  /// Ödenmiş son dönemin bitişi; sonraki ödeme = periodStart + 24 saat
+  periodStart       DateTime           @default(now()) @map("period_start") @db.Timestamptz(3)
+  nextPayAt         DateTime           @map("next_pay_at") @db.Timestamptz(3)
+  periodsPaid       Int                @default(0) @map("periods_paid")
+  owed              BigInt             @default(0)
+  missedPayments    Int                @default(0) @map("missed_payments") @db.SmallInt
+  totalPaid         BigInt             @default(0) @map("total_paid")
+  status            ContractStatus     @default(ACTIVE)
+  endedAt           DateTime?          @map("ended_at") @db.Timestamptz(3)
+  endReason         ContractEndReason? @map("end_reason")
+  endNote           String             @default("") @map("end_note") @db.VarChar(280)
+
+  listing         JobListing?       @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  employee        PlayerProfile     @relation("ContractEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  employerPlayer  PlayerProfile?    @relation("ContractEmployerPlayer", fields: [employerPlayerId], references: [id], onDelete: Restrict)
+  employerDynasty Dynasty?          @relation(fields: [employerDynastyId], references: [id], onDelete: Restrict)
+  employerCompany Company? @relation("ContractEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
+  events          EmploymentEvent[]
+  review          EmployerReview?
+
+  @@index([status, nextPayAt])
+  @@index([employeeId, startedAt(sort: Desc)])
+  @@index([employerPlayerId, status])
+  @@index([employerDynastyId, status])
+  @@index([employerCompanyId, status])
+  @@map("employment_contracts")
+}
+
+model EmploymentEvent {
+  id         BigInt   @id @default(autoincrement())
+  contractId String   @map("contract_id") @db.Uuid
+  kind       String   @db.VarChar(20)
+  text       String   @db.VarChar(280)
+  data       Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  contract EmploymentContract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+
+  @@index([contractId, id(sort: Desc)])
+  @@map("employment_events")
+}
+
+/// Eski/mevcut çalışanın işverene verdiği puan (sözleşme başına bir kez).
+model EmployerReview {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  contractId        String       @unique @map("contract_id") @db.Uuid
+  reviewerId        String       @map("reviewer_id") @db.Uuid
+  employerType      EmployerType @map("employer_type")
+  employerPlayerId  String?      @map("employer_player_id") @db.Uuid
+  employerDynastyId String?      @map("employer_dynasty_id") @db.Uuid
+  employerCompanyId String?      @map("employer_company_id") @db.Uuid
+  rating            Int          @db.SmallInt
+  comment           String       @default("") @db.VarChar(280)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  contract        EmploymentContract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  reviewer        PlayerProfile      @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Restrict)
+  employerPlayer  PlayerProfile?     @relation("ReviewEmployerPlayer", fields: [employerPlayerId], references: [id], onDelete: Restrict)
+  employerDynasty Dynasty?           @relation(fields: [employerDynastyId], references: [id], onDelete: Restrict)
+  employerCompany Company? @relation("ReviewEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
+
+  @@index([employerPlayerId])
+  @@index([employerDynastyId])
+  @@index([employerCompanyId])
+  @@map("employer_reviews")
+}
+
+// ---------------------------------------------------------------------------
+// Bankacılık (Aşama 5): vergi politikası ve oyuncular arası krediler
+// ---------------------------------------------------------------------------
+
+/// Tek satırlık vergi politikası. Oranlar baz puan (100 = %1). Aşama 9'da seçilmiş hükümet değiştirebilecek.
+model TaxPolicy {
+  id              Int      @id @default(1)
+  transferTaxBps  Int      @map("transfer_tax_bps")
+  incomeTaxBps    Int      @map("income_tax_bps")
+  updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+
+  @@map("tax_policies")
+}
+
+enum LoanRequestStatus {
+  OPEN
+  FUNDED
+  CANCELLED
+}
+
+enum LoanOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  EXPIRED
+}
+
+enum LoanStatus {
+  ACTIVE
+  REPAID
+  DEFAULTED
+  FORGIVEN
+}
+
+/// Herkese açık kredi talebi: oyuncu ihtiyacını yazar, diğer oyuncular teklif verir.
+model LoanRequest {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  borrowerId String            @map("borrower_id") @db.Uuid
+  amount     BigInt
+  maxRateBps Int               @map("max_rate_bps")
+  termDays   Int               @map("term_days")
+  purpose    String            @db.VarChar(280)
+  status     LoanRequestStatus @default(OPEN)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt   DateTime?         @map("closed_at") @db.Timestamptz(3)
+
+  borrower PlayerProfile @relation(fields: [borrowerId], references: [id], onDelete: Restrict)
+  offers   LoanOffer[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("loan_requests")
+}
+
+/// Alacaklının borçluya kredi teklifi. Borçlu kabul ederse anapara alacaklının hesabından aktarılır.
+model LoanOffer {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  lenderId   String          @map("lender_id") @db.Uuid
+  borrowerId String          @map("borrower_id") @db.Uuid
+  requestId  String?         @map("request_id") @db.Uuid
+  principal  BigInt
+  rateBps    Int             @map("rate_bps")
+  termDays   Int             @map("term_days")
+  note       String          @default("") @db.VarChar(280)
+  status     LoanOfferStatus @default(PENDING)
+  expiresAt  DateTime        @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt  DateTime?       @map("decided_at") @db.Timestamptz(3)
+
+  lender   PlayerProfile @relation("OfferLender", fields: [lenderId], references: [id], onDelete: Restrict)
+  borrower PlayerProfile @relation("OfferBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  request  LoanRequest?  @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  loan     Loan?
+
+  @@index([borrowerId, status])
+  @@index([lenderId, status])
+  @@map("loan_offers")
+}
+
+/// Kredi sözleşmesi. Taksitler her 24 saatte borçlunun hesabından (önce ana, sonra birikim) otomatik tahsil edilir.
+model Loan {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  offerId         String     @unique @map("offer_id") @db.Uuid
+  lenderId        String     @map("lender_id") @db.Uuid
+  borrowerId      String     @map("borrower_id") @db.Uuid
+  principal       BigInt
+  rateBps         Int        @map("rate_bps")
+  termDays        Int        @map("term_days")
+  totalDue        BigInt     @map("total_due")
+  installment     BigInt
+  repaid          BigInt     @default(0)
+  /// Vadesi gelmiş taksit sayısı (zamanlayıcı her dönemde artırır)
+  installmentsDue Int        @default(0) @map("installments_due")
+  missedPayments  Int        @default(0) @map("missed_payments")
+  status          LoanStatus @default(ACTIVE)
+  nextDueAt       DateTime   @map("next_due_at") @db.Timestamptz(3)
+  startedAt       DateTime   @default(now()) @map("started_at") @db.Timestamptz(3)
+  closedAt        DateTime?  @map("closed_at") @db.Timestamptz(3)
+
+  offer    LoanOffer     @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  lender   PlayerProfile @relation("LoanLender", fields: [lenderId], references: [id], onDelete: Restrict)
+  borrower PlayerProfile @relation("LoanBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  events   LoanEvent[]
+
+  @@index([status, nextDueAt])
+  @@index([borrowerId, status])
+  @@index([lenderId, status])
+  @@map("loans")
+}
+
+model LoanEvent {
+  id        BigInt   @id @default(autoincrement())
+  loanId    String   @map("loan_id") @db.Uuid
+  kind      String   @db.VarChar(24)
+  text      String   @db.VarChar(280)
+  amount    BigInt?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  loan Loan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+
+  @@index([loanId, id(sort: Desc)])
+  @@map("loan_events")
+}
+
+// ---------------------------------------------------------------------------
+// Şirketler (Aşama 6)
+// ---------------------------------------------------------------------------
+
+enum Sector {
+  CONSTRUCTION
+  TECHNOLOGY
+  LOGISTICS
+  FINANCE
+  MEDIA
+  ENERGY
+  TRADE
+  TRANSPORT
+  ENTERTAINMENT
+  SPORTS
+}
+
+enum CompanyStatus {
+  ACTIVE
+  DISSOLVED
+}
+
+enum CompanyOfficerRole {
+  CEO
+  MANAGER
+}
+
+enum ProposalKind {
+  APPOINT_CEO
+  DIVIDEND
+  DISSOLVE
+}
+
+enum ProposalStatus {
+  OPEN
+  PASSED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum ShareOrderStatus {
+  OPEN
+  FILLED
+  CANCELLED
+}
+
+enum PartyType {
+  PLAYER
+  COMPANY
+}
+
+enum TradeCategory {
+  SUPPLY
+  SERVICE
+  PARTNERSHIP
+  OTHER
+}
+
+enum TradeContractStatus {
+  PROPOSED
+  ACTIVE
+  COMPLETED
+  DECLINED
+  CANCELLED
+  EXPIRED
+  BREACHED
+  RELEASED
+  DISSOLVED
+}
+
+/// Şirket. Hisselerin toplamı her an total_shares'e eşittir (ertelenmiş kısıt tetikleyicisi).
+model Company {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  name        String        @db.VarChar(40)
+  /// Etkin şirketler arasında benzersiz (kısmi indeks)
+  nameKey     String        @map("name_key") @db.VarChar(40)
+  sector      Sector
+  description String        @default("") @db.VarChar(500)
+  founderId   String        @map("founder_id") @db.Uuid
+  totalShares Int           @map("total_shares")
+  reputation  Int           @default(50) @db.SmallInt
+  status      CompanyStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  dissolvedAt DateTime?     @map("dissolved_at") @db.Timestamptz(3)
+
+  founder      PlayerProfile        @relation("CompanyFounder", fields: [founderId], references: [id], onDelete: Restrict)
+  accounts     Account[]
+  officers     CompanyOfficer[]
+  holdings     ShareHolding[]
+  proposals    CompanyProposal[]
+  orders       ShareOrder[]
+  trades       ShareTrade[]
+  products     Product[]
+  sales        Sale[]               @relation("SaleSeller")
+  purchases    Sale[]               @relation("SaleBuyerCompany")
+  payerOf      TradeContract[]      @relation("TradePayerCompany")
+  payeeOf      TradeContract[]      @relation("TradePayeeCompany")
+  listings     JobListing[]         @relation("ListingEmployerCompany")
+  contracts    EmploymentContract[] @relation("ContractEmployerCompany")
+  reviews      EmployerReview[]     @relation("ReviewEmployerCompany")
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([sector, status])
+  @@map("companies")
+}
+
+model CompanyOfficer {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  companyId   String             @map("company_id") @db.Uuid
+  playerId    String             @map("player_id") @db.Uuid
+  role        CompanyOfficerRole
+  appointedAt DateTime           @default(now()) @map("appointed_at") @db.Timestamptz(3)
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  player  PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, playerId])
+  @@index([playerId])
+  @@map("company_officers")
+}
+
+model ShareHolding {
+  companyId String   @map("company_id") @db.Uuid
+  holderId  String   @map("holder_id") @db.Uuid
+  shares    Int
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  holder  PlayerProfile @relation(fields: [holderId], references: [id], onDelete: Restrict)
+
+  @@id([companyId, holderId])
+  @@index([holderId])
+  @@map("share_holdings")
+}
+
+/// Ortaklar kurulu kararı. Evet oylarının hisse ağırlığı toplamın yarısını aşınca uygulanır.
+model CompanyProposal {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  companyId  String         @map("company_id") @db.Uuid
+  proposerId String         @map("proposer_id") @db.Uuid
+  kind       ProposalKind
+  targetId   String?        @map("target_id") @db.Uuid
+  amount     BigInt?
+  note       String         @default("") @db.VarChar(280)
+  status     ProposalStatus @default(OPEN)
+  expiresAt  DateTime       @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt  DateTime?      @map("decided_at") @db.Timestamptz(3)
+
+  company  Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  proposer PlayerProfile  @relation("ProposalProposer", fields: [proposerId], references: [id], onDelete: Restrict)
+  target   PlayerProfile? @relation("ProposalTarget", fields: [targetId], references: [id], onDelete: Restrict)
+  votes    ProposalVote[]
+
+  @@index([companyId, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
+  @@map("company_proposals")
+}
+
+model ProposalVote {
+  proposalId String   @map("proposal_id") @db.Uuid
+  voterId    String   @map("voter_id") @db.Uuid
+  approve    Boolean
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  proposal CompanyProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  voter    PlayerProfile   @relation(fields: [voterId], references: [id], onDelete: Restrict)
+
+  @@id([proposalId, voterId])
+  @@map("proposal_votes")
+}
+
+/// Hisse satış emri. Açık emirlerdeki hisseler satıcının hissesini aşamaz (serviste kilit altında denetlenir).
+model ShareOrder {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  companyId     String           @map("company_id") @db.Uuid
+  sellerId      String           @map("seller_id") @db.Uuid
+  shares        Int
+  pricePerShare BigInt           @map("price_per_share")
+  status        ShareOrderStatus @default(OPEN)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt      DateTime?        @map("closed_at") @db.Timestamptz(3)
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  seller  PlayerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  trades  ShareTrade[]
+
+  @@index([companyId, status, pricePerShare])
+  @@index([sellerId, status])
+  @@map("share_orders")
+}
+
+model ShareTrade {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  orderId       String?  @map("order_id") @db.Uuid
+  buyerId       String   @map("buyer_id") @db.Uuid
+  sellerId      String   @map("seller_id") @db.Uuid
+  shares        Int
+  /// Bedelsiz devirde 0
+  pricePerShare BigInt   @map("price_per_share")
+  transactionId String?  @unique @map("transaction_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  order   ShareOrder?   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  buyer   PlayerProfile @relation("TradeBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller  PlayerProfile @relation("TradeSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, createdAt(sort: Desc)])
+  @@map("share_trades")
+}
+
+model Product {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  name        String   @db.VarChar(60)
+  description String   @default("") @db.VarChar(280)
+  unit        String   @default("adet") @db.VarChar(20)
+  price       BigInt
+  active      Boolean  @default(true)
+  totalSold   Int      @default(0) @map("total_sold")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  sales   Sale[]
+
+  @@index([companyId, active])
+  @@map("products")
+}
+
+/// Ürün/hizmet satışı (alıcı oyuncu ya da şirket). Ödeme defter işlemiyle aynı veritabanı işleminde yapılır.
+model Sale {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  productId       String    @map("product_id") @db.Uuid
+  sellerId        String    @map("seller_id") @db.Uuid
+  buyerType       PartyType @map("buyer_type")
+  buyerPlayerId   String?   @map("buyer_player_id") @db.Uuid
+  buyerCompanyId  String?   @map("buyer_company_id") @db.Uuid
+  actorId         String    @map("actor_id") @db.Uuid
+  quantity        Int
+  unitPrice       BigInt    @map("unit_price")
+  total           BigInt
+  transactionId   String    @unique @map("transaction_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  product      Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  seller       Company        @relation("SaleSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  buyerPlayer  PlayerProfile? @relation("SaleBuyerPlayer", fields: [buyerPlayerId], references: [id], onDelete: Restrict)
+  buyerCompany Company?       @relation("SaleBuyerCompany", fields: [buyerCompanyId], references: [id], onDelete: Restrict)
+  actor        PlayerProfile  @relation("SaleActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([sellerId, createdAt(sort: Desc)])
+  @@index([productId, createdAt(sort: Desc)])
+  @@map("sales")
+}
+
+/// Ticari sözleşme: ödeyen taraf her 24 saatte bir taksiti alacaklıya öder (ilk taksit kabulde).
+model TradeContract {
+  id                   String              @id @default(uuid(7)) @db.Uuid
+  category             TradeCategory
+  title                String              @db.VarChar(60)
+  terms                String              @default("") @db.VarChar(1000)
+  payerType            PartyType           @map("payer_type")
+  payerPlayerId        String?             @map("payer_player_id") @db.Uuid
+  payerCompanyId       String?             @map("payer_company_id") @db.Uuid
+  payeeType            PartyType           @map("payee_type")
+  payeePlayerId        String?             @map("payee_player_id") @db.Uuid
+  payeeCompanyId       String?             @map("payee_company_id") @db.Uuid
+  proposerSide         String              @map("proposer_side") @db.VarChar(5)
+  createdById          String              @map("created_by_id") @db.Uuid
+  amountPerInstallment BigInt              @map("amount_per_installment")
+  installments         Int                 @db.SmallInt
+  installmentsPaid     Int                 @default(0) @map("installments_paid") @db.SmallInt
+  totalPaid            BigInt              @default(0) @map("total_paid")
+  missedPayments       Int                 @default(0) @map("missed_payments") @db.SmallInt
+  status               TradeContractStatus @default(PROPOSED)
+  expiresAt            DateTime?           @map("expires_at") @db.Timestamptz(3)
+  nextDueAt            DateTime?           @map("next_due_at") @db.Timestamptz(3)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt             DateTime?           @map("closed_at") @db.Timestamptz(3)
+
+  payerPlayer  PlayerProfile?       @relation("TradePayerPlayer", fields: [payerPlayerId], references: [id], onDelete: Restrict)
+  payerCompany Company?             @relation("TradePayerCompany", fields: [payerCompanyId], references: [id], onDelete: Restrict)
+  payeePlayer  PlayerProfile?       @relation("TradePayeePlayer", fields: [payeePlayerId], references: [id], onDelete: Restrict)
+  payeeCompany Company?             @relation("TradePayeeCompany", fields: [payeeCompanyId], references: [id], onDelete: Restrict)
+  createdBy    PlayerProfile        @relation("TradeCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  events       TradeContractEvent[]
+
+  @@index([status, nextDueAt])
+  @@index([payerCompanyId, status])
+  @@index([payeeCompanyId, status])
+  @@index([payerPlayerId, status])
+  @@index([payeePlayerId, status])
+  @@map("trade_contracts")
+}
+
+model TradeContractEvent {
+  id         BigInt   @id @default(autoincrement())
+  contractId String   @map("contract_id") @db.Uuid
+  kind       String   @db.VarChar(20)
+  text       String   @db.VarChar(280)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  contract TradeContract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+
+  @@index([contractId, id(sort: Desc)])
+  @@map("trade_contract_events")
+}

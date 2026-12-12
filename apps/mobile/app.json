@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Hanedan Online",
+    "slug": "hanedan-online",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "hanedan",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0C11",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hanedanonline.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.hanedanonline.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0C11",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "Hanedan Online",
+      "backgroundColor": "#0A0C11",
+      "themeColor": "#0A0C11"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0A0C11",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

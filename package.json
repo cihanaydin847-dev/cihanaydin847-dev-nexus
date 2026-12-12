@@ -1,0 +1,30 @@
+{
+  "name": "hanedan-online",
+  "private": true,
+  "version": "0.1.0",
+  "description": "HANEDAN ONLINE — gerçek zamanlı çevrimiçi hanedan, ekonomi, siyaset ve güç simülasyonu",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "infra:up": "docker compose up -d postgres redis",
+    "infra:down": "docker compose down",
+    "build:shared": "npm run build -w @hanedan/shared",
+    "dev:api": "npm run start:dev -w @hanedan/api",
+    "dev:mobile": "npm run start -w @hanedan/mobile",
+    "typecheck": "npm run build:shared && npm run typecheck -w @hanedan/api && npm run typecheck -w @hanedan/mobile",
+    "test": "npm run build:shared && npm run test -w @hanedan/shared && npm run test:e2e -w @hanedan/api",
+    "lint": "oxlint apps/api/src apps/api/test apps/mobile/src apps/mobile/e2e packages/shared/src",
+    "test:ui": "npm run export:web -w @hanedan/mobile && npm run test:ui -w @hanedan/mobile"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "allowScripts": {
+    "argon2@0.45.2": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  }
+}

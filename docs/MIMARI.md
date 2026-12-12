@@ -1,0 +1,194 @@
+# HANEDAN ONLINE — Mimari ve Kararlar
+
+## Genel
+
+| Katman | Teknoloji |
+|---|---|
+| Mobil | Expo SDK 58, React Native 0.88, expo-router (dosya tabanlı rota), expo-secure-store |
+| API | NestJS 12 (ESM), REST; Socket.IO Aşama 7'de eklenecek |
+| Veri | PostgreSQL 18 + Prisma 7 (`@prisma/adapter-pg`) |
+| Önbellek / sayaç | Redis 8 — hız sınırı, giriş denemesi kilidi, "son görülme" yazma kısıtlaması |
+| Ortak | `@hanedan/shared`: zod şemaları, DTO tipleri, oyun sabitleri |
+
+İş mantığı tamamen API'dedir. Mobil uygulama yalnızca sunucunun döndürdüğü veriyi gösterir; istemcide
+para/prestij/rol hesabı yapılmaz.
+
+## Kimlik doğrulama
+
+- Şifre: argon2id (19 MiB bellek, 2 tur). Şifre 8–72 karakter, en az bir harf ve bir rakam.
+- Erişim token'ı: HS256 JWT, 15 dk, issuer/audience doğrulanır.
+- Yenileme token'ı: 32 baytlık opak değer; veritabanında yalnızca SHA-256 özeti tutulur.
+  Her yenilemede döndürülür; **eski bir token tekrar kullanılırsa tüm aile iptal edilir** (`TOKEN_REUSED`).
+- Her istekte oturumun hâlâ geçerli olduğu, kullanıcının yasaklı olmadığı ve rolü **veritabanından** okunur
+  (token'daki rol iddiasına güvenilmez).
+- Giriş kilidi: e-posta+IP başına 15 dakikada 5, e-posta başına saatte 20 hatalı deneme.
+- Hız sınırı (Redis): genel 120/dk/IP, kimlik uçları 10/dk, yenileme 30/dk.
+- Helmet başlıkları, CORS izin listesi, 64 KB gövde sınırı, `X-Request-Id`, tek tip hata gövdesi
+  `{ error: { code, message, fields? } }`. 5xx hatalar `system_events` tablosuna yazılır.
+- Mobilde yenileme token'ı SecureStore'da (Keychain/Keystore), erişim token'ı yalnızca bellekte.
+
+## Çift taraflı muhasebe (veritabanı düzeyinde zorunlu)
+
+- `ledger_transactions` (işlem) + `ledger_entries` (satırlar). Her işlemin satırları toplamı **0** olmak
+  zorundadır ve en az 2 satır içerir — ertelenmiş kısıt tetikleyicisi, işlem sonunda denetler.
+- Hesap bakiyesi **yalnızca** satır eklenirken tetikleyiciyle güncellenir; satıra `balance_after` yazılır.
+  `accounts.balance` üzerinde doğrudan `UPDATE` reddedilir.
+- Defter ve denetim kayıtları değiştirilemez/silinemez (UPDATE/DELETE/TRUNCATE engelli). Düzeltme ancak
+  ters kayıtla (`REVERSAL`) yapılır.
+- Oyuncu hesapları eksiye düşemez (CHECK kısıtı); yalnızca SİSTEM hesapları (ör. `MINT` — Hazine/Para Arzı) eksiye inebilir.
+  Para arzının toplamı = −(MINT bakiyesi).
+- Aynı işlem iki kez yazılamaz: her defter işleminin benzersiz `idempotency_key`'i vardır.
+- Eşzamanlı işlemlerde kilitlenmeyi önlemek için hesaplar sıralı kilitlenir.
+- `ledger_health` görünümü ve `GET /health` tüm defterin dengede olduğunu raporlar.
+
+## Vatandaşlık
+
+- Kayıt sonrası oyuncu adı + amblem seçerek vatandaş olunur. Tek veritabanı işleminde: profil, banka hesabı,
+  10.000 ak başlangıç hibesi (MINT → oyuncu), hoş geldin bildirimi, dünya gündemi kaydı, denetim kaydı.
+- Vatandaş numaraları boşluksuzdur (danışma kilidi + max+1); başarısız denemeler numara tüketmez.
+- Oyuncu adı benzersizliği Türkçe küçük harf anahtarıyla denetlenir (`İ/I/ı → i`), ayrılmış adlar (admin, hazine, sistem…) reddedilir.
+
+## Hanedan sistemi (Aşama 3)
+
+**Kurma:** Hanedanı olmayan her vatandaş 5.000 ak kuruluş harcı ödeyerek hanedan kurabilir (harç Hazine'ye/MINT'e gider,
+para arzından çıkar). Kurucu Reis olur; hanedan kasası (`owner_type = DYNASTY`) 0 ile açılır. Ad benzersizdir (Türkçe
+küçük harf anahtarı), dağılan hanedanların adları tarih karışmasın diye korunur.
+
+**Hiyerarşi ve yetki tablosu** (`packages/shared/src/dynasty.ts`, sunucuda uygulanır):
+
+| Görev | Rütbe | Kontenjan | Yetkiler |
+|---|---|---|---|
+| Hanedan Reisi | 0 | 1 | Hepsi + reislik devri, sınırsız kasa ödemesi |
+| Konsül | 1 | 1 | Davet, başvuru, çıkarma, görev atama, tanıtım, yönetmelik, kasa ödemesi, davet primi |
+| Ekonomi Bakanı | 2 | 1 | Kasa ödemesi, davet primi |
+| Medya Bakanı | 2 | 1 | Tanıtım/slogan/arma/katılım biçimi |
+| Operasyon Sorumlusu | 2 | 1 | Davet, başvuru değerlendirme |
+| Diplomasi Sorumlusu | 2 | 1 | Davet (ittifak yetkileri Aşama 10) |
+| Sancak Beyi | 3 | 5 | Davet, başvuru değerlendirme |
+| Hanedan Üyesi | 4 | — | Kasaya bağış, bilgileri görme |
+
+- Bir yetkili yalnızca **kesin olarak daha düşük rütbedeki** üyeye işlem yapabilir ve yalnızca kendi rütbesinin altındaki görevleri verebilir.
+- Reis dışındaki kasa yetkilileri 24 saatte en fazla **20.000 ak** çıkarabilir (ödemeler + davet primleri) ve kendilerine ödeme yapamaz.
+- Hanedan en fazla 50 üye alır.
+
+**Üyelik:** Katılım biçimi Açık (doğrudan katılım), Başvuru ile (yetkili onayı) veya Yalnızca davetle. Davetler 7 gün geçerli.
+Kendi isteğiyle ayrılan oyuncunun sadakati 5 puan düşer ve 24 saat başvuru yapamaz; çıkarılan oyuncu cezalandırılmaz.
+Reis, başka üye varken ayrılamaz (önce devreder); tek üye reis ayrılırsa hanedan dağılır, kasa reise aktarılır.
+
+**Transfer teklifi:** Başka bir hanedanın üyesine gönderilen davet transfer teklifidir; görev ve kasadan ödenecek katılım primi
+içerebilir. Kabulde eski üyelik `TRANSFERRED` olarak kapanır, sadakat 10 puan düşer, olay dünya gündemine yazılır. Prim kabul
+anında ödenir; kasa yetmezse kabul gerçekleşmez ve oyuncu eski hanedanında kalır. Maaş sözleşmesi ve şirket hissesi teklifi
+ilgili sistemlerle (Aşama 4–6) gelecek.
+
+**Kayıt ve bütünlük:**
+- Üyelik kayıtları silinmez (`left_at`, `leave_reason`); oyuncu profilinde hanedan geçmişi gösterilir.
+- Kısmi benzersiz indeksler: oyuncu başına tek etkin üyelik, hanedan başına tek reis, tek bekleyen davet/başvuru.
+- Üyelik değiştiren her işlem oyuncu danışma kilidi + hanedan satır kilidi (`FOR UPDATE`, kimlik sırasıyla) altında çalışır;
+  kontenjan ve görev sınırları yarış koşuluyla aşılamaz (testlerle doğrulandı).
+- Para hareketleri (`DYNASTY_FOUNDING_FEE`, `DYNASTY_DEPOSIT`, `DYNASTY_PAYOUT`, `DYNASTY_BONUS`, `DYNASTY_DISSOLUTION`)
+  çift taraflı defterden geçer; istemci her para işleminde tekil işlem anahtarı gönderir, çift dokunuş iki kez işlem yapmaz.
+- Hanedan tarihi `history_events.dynasty_id` ile tutulur; `is_public = false` olaylar (bağış, ödeme, görev değişimi) yalnızca üyelere görünür.
+
+## Kariyer sistemi (Aşama 4)
+
+- **İşverenler:** yalnızca gerçek oyuncular (kendi adına) ve oyuncuların yönettiği hanedanlar. Hanedan adına ilan/işe alım
+  için `HIRE` yetkisi gerekir (Reis, Konsül, Ekonomi Bakanı). Aşama 6'dan beri şirketler de işverendir (genel müdür ve yöneticiler işe alır; maaş şirket kasasından ödenir).
+- **Akış:** ilan → başvuru → işveren teklifi (3 gün geçerli) → aday kabul eder → sözleşme başlar.
+  Kabul anında adayın eski sözleşmesi orantılı son maaşla `REPLACED` olarak kapanır; veritabanında
+  oyuncu başına tek etkin sözleşme kısmi benzersiz indeksle zorunludur.
+- **Maaş bordrosu (`PayrollService`):** dakikada bir çalışır (Redis kilidiyle tek sunucu işler). Her sözleşmenin maaşı
+  24 saatlik dönem sonunda işverenin hesabından (oyuncu ana hesabı ya da hanedan kasası) çalışana `SALARY` işlemiyle
+  ödenir. Defter anahtarı `salary:<sözleşme>:<dönem>` tekildir: aynı dönem iki kez ödenemez. Kesinti sonrası biriken
+  dönemler sırayla işlenir.
+- **Ödenemeyen maaş:** işveren bakiyesi yetmezse para yaratılmaz; tutar sözleşmede `owed` olarak birikir, sonraki
+  başarılı ödemede birlikte ödenir. Art arda 3 dönem ödenemezse sözleşme `UNPAID` ile biter; kalan alacak kayıtlı
+  kalır. Aşama 5'ten beri biten sözleşmelerin alacağı her bordro turunda işverenin bakiyesinden kısmen de olsa tahsil edilir
+  (`salary-arrears:<sözleşme>:<kalan>`); icra/mahkeme Aşama 10 adalet ile.
+- **Gelir vergisi:** her maaş ödemesinden %5 Devlet Hazinesi'ne kesilir (brüt işverenden çıkar, net çalışana geçer).
+- **Sonlandırma:** istifa, işten çıkarma (gerekçe zorunlu), süre dolumu, hanedanın dağılması. Dönem ortasında biterse
+  geçen sürenin maaşı orantılı ödenir (`salary-final:<sözleşme>`).
+- **Terfi:** pozisyon adı ve/veya maaş artışı; maaş tek taraflı düşürülemez. İşveren kendi sözleşmesini yönetemez.
+- **Değerlendirme:** çalışan, sözleşme en az 24 saat sürdükten sonra işvereni 1–5 puanlar (sözleşme başına bir kez).
+- **Kariyer geçmişi** herkese açıktır (maaşlar gizli); meslek başına deneyim günü profilde görünür.
+- Sınırlar: işveren başına 10 açık ilan, 30 çalışan; oyuncu başına 5 açık başvuru; maaş 1–10.000 ak/gün; süre en fazla 90 gün ya da süresiz.
+
+## Bankacılık ve ekonomi (Aşama 5)
+
+- **Hesaplar:** her oyuncunun ana hesabı (vatandaşlıkla açılır) ve isteğe bağlı tek birikim hesabı (`SAVINGS`, yalnız
+  oyuncuya ait olabilir; faiz yok). Sistem hesapları: `MINT` (Hazine — para yaratılan tek yer, yalnız başlangıç sermayesi
+  ve yönetici düzeltmesi) ve `STATE_TREASURY` (Devlet Hazinesi — vergiler; eksiye düşemez).
+- **Transfer:** oyuncu adı veya `HN…` hesap numarasıyla. Satırlar: gönderen −(tutar+vergi), alıcı +tutar, Devlet Hazinesi
+  +vergi (toplam 0). Defter anahtarı `transfer:<gönderen>:<istemci anahtarı>`: aynı istek tekrar gelirse yeni işlem
+  yapılmaz, ilk sonuç döner. Oyuncu danışma kilidiyle eşzamanlı transferler sıralanır; bakiye kısıtı veritabanında.
+  Tek transfer en fazla 1.000.000 ak; 24 saatte vergi dahil 100.000 ak gönderilebilir.
+- **İade:** yalnız alıcı, 7 gün içinde, bir kez (`reverses_id` benzersiz). `REVERSAL` işlemi alıcıdan gönderene tutarı
+  geri taşır; vergi iade edilmez. Orijinal kayıt değişmez, iade ayrı kayıttır.
+- **Vergi politikası:** tek satırlık `tax_policies` (transfer %1, gelir %5; veritabanı aralık kısıtlı). Oranları değiştirme
+  ve hazine harcaması Aşama 9'da seçilmiş makamlara açılacak.
+- **Krediler (oyuncudan oyuncuya; para yaratmaz):** talep (borçlu başına tek açık) → teklif (alacaklı bakiyesi anaparayı
+  karşılamalı; 3 gün geçerli) → borçlu kabul eder → `LOAN_DISBURSEMENT` (`loan-disbursement:<kredi>`). Toplam borç =
+  anapara × (1 + faiz); günlük taksit = toplam / vade (yukarı yuvarlanır). `LoansService` dakikada bir (Redis kilidi) vadesi
+  gelen taksiti önce ana hesaptan, yetmezse birikimden kısmen de olsa tahsil eder (`loan:<kredi>:<ödenen>`). Art arda 3
+  eksik taksit → temerrüt: itibar −10, dünya gündemine kayıt; kalan borç her dönem tahsil edilmeye devam eder. Zamanında
+  kapanan kredi itibar +2. Erken ödeme (faiz indirimi yok), alacaklının borcu silmesi. Borçlu başına en fazla 3 açık kredi;
+  anapara 100–100.000 ak, vade 1–30 gün, faiz en fazla %30.
+- **Borçlar ekranı:** kredi borç/alacakları ve ödenmemiş maaşlar (çalışan alacağı, işveren borcu).
+- **Ekonomi göstergeleri:** para arzı (= −MINT bakiyesi), oyuncu/hanedan/devlet paraları, son 24 saat vergi/transfer/maaş
+  hacmi, kredi istatistikleri, defter denetimi (`ledger_health`). Merkez Bankası (seçimle gelir) Aşama 9'da.
+
+## Şirketler (Aşama 6)
+
+- **Kuruluş:** 10 sektör. Kuruluş harcı 2.000 ak (Devlet Hazinesi'ne) + en az 1.000 ak sermaye (şirket kasasına). Kurucu genel
+  müdür olur ve 1.000 hissenin tamamını alır. Bir oyuncu en fazla 3 şirketin genel müdürü olabilir; etkin şirket adları benzersizdir.
+- **Hisseler:** yalnızca oyuncular tutar; yeni hisse çıkarılmaz. Veritabanında ertelenmiş kısıt tetikleyicisi
+  (`check_company_shares`) her işlem sonunda hisse toplamının `total_shares`'e eşit olduğunu zorlar. Ortak alma = hisse
+  satışı ya da ücretsiz devir; şirket satın alma = hisselerin çoğunluğunu almak. Satışa çıkarılan hisse devredilemez.
+- **Hisse piyasası:** satış emri (adet, fiyat) → alıcı kısmen ya da tamamen alır; alıcı %1 işlem vergisi öder. Alım
+  idempotency anahtarlıdır; eşzamanlı alımlar emir satırı kilidiyle sıraya girer. Kontrol (çoğunluk) değişirse dünya olayı yazılır.
+- **Ortaklar kurulu:** genel müdür ataması, kâr payı, tasfiye. Oy = hisse sayısı; evet > yarı → hemen uygulanır, hayır ≥ yarı →
+  reddedilir, 3 günde süre dolar. Kâr payında gelir vergisi kesilir. Tasfiye: iş sözleşmeleri kapanır → maaş borçları kasadan
+  ödenir → ticari sözleşmeler sonlanır → satış emirleri iptal → kalan kasa ortaklara (vergisiz) dağıtılır.
+- **Kasa:** genel müdür/yöneticiler kasayı kendilerine aktaramaz. Para yalnızca maaş, sözleşme ödemesi, başka şirketten alım,
+  kâr payı ve tasfiye ile çıkar. Ortaklar sermaye koyabilir. Gelir-gider raporu defter işlem türlerine göre gruplanır.
+- **Çalışan kapasitesi (NPC yok):** günlük satış kapasitesi `3 + 10 × çalışan`; alacaklı olarak eş zamanlı ticari sözleşme
+  sayısı `min(20, 1 + çalışan)`. Çalışanlar iş ilanıyla alınan gerçek oyunculardır.
+- **Ürün/hizmet satışı:** fiyatı şirket belirler; alıcı oyuncu ya da başka bir şirket (yönetici adına). Kendi şirketinden alım
+  yasaktır. Satın alma defter kaydı ve fiştir; oyun içi başka etkisi yoktur (teslimat rol yapma ile).
+- **Ticari sözleşmeler:** oyuncu/şirket ↔ oyuncu/şirket, taksitli (en fazla 30 günlük taksit). Kabulde ilk taksit hemen,
+  kalanlar zamanlayıcıyla (Redis kilidi) ödenir. Ödenemezse bir sonraki gün yeniden denenir; 2 kaçırmada sözleşme ihlal
+  edilir ve ödeyenin itibarı 10 düşer. Tamamlanınca iki tarafa +2 itibar. Ödeyen tek taraflı çıkamaz; alacaklı sonlandırabilir.
+
+## Sezon
+
+- Açılışta etkin sezon yoksa 1. sezon oluşturulur (danışma kilidi; kısmi benzersiz indeks ile tek etkin sezon).
+- 30 gün; evreler: Kuruluş (1–7), Yükseliş (8–14), Güç (15–20), Büyük Mücadele (21–29), Sezon Finali (30).
+- Sezon geçişi ve ödüller Aşama 11'de.
+
+## Veritabanı göçleri
+
+| Göç | İçerik |
+|---|---|
+| `20261212032606_init` | Tablolar + bütünlük SQL'i (tetikleyiciler, kısıtlar, `ledger_health`, MINT hesabı) |
+| `20261212033306_citizen_no_without_gaps` | Vatandaş no dizisini kaldırır (boşluksuz numaralandırma) |
+| `20261212033500_fix_ledger_balance_check` | Denge denetim fonksiyonundaki hatalı CASE ifadesini düzeltir |
+| `20261212100000_dynasties` | Hanedan, üyelik, davet, başvuru tabloları; hanedan kasası; yeni defter işlem türleri; kısmi benzersiz indeksler ve kısıtlar |
+| `20261212140000_careers` | İş ilanı, başvuru, sözleşme, sözleşme olayı, işveren değerlendirmesi tabloları; `SALARY` işlem türü; işveren biçimi, maaş aralığı, kendini işe alamama kısıtları; tek etkin sözleşme ve tek açık başvuru indeksleri |
+| `20261212180000_banking` | `SAVINGS` hesap türü; birikim/kredi defter işlem türleri; `tax_policies` (tek satır, oran kısıtları); Devlet Hazinesi sistem hesabı; kredi talebi/teklifi/kredi/kredi olayı tabloları; tek açık talep, tek bekleyen teklif, kendine kredi verememe, tutar ve kapanış biçimi kısıtları |
+| `20261212220000_companies` | Şirket, yetkili, hisse, ortaklar kurulu önerisi/oy, hisse emri/işlemi, ürün, satış, ticari sözleşme/olay tabloları; şirket hesabı; yeni defter işlem türleri; işveren türü `COMPANY`; hisse toplamı ertelenmiş tetikleyicisi, tek genel müdür, tek açık öneri, ad benzersizliği, tutar/biçim kısıtları |
+
+Uygulanmış göç dosyaları değiştirilmez; düzeltmeler yeni göçle yapılır.
+
+## Mobil gezinme
+
+`Stack.Protected` ile üç durum: oturum yok → (auth) karşılama/kayıt/giriş; oturum var, profil yok → vatandaşlık;
+profil var → 5 sekme (Ana Sayfa, Hanedan, Dünya, Ekonomi, Profil) + bildirimler, oturumlar, hesap dökümü,
+profil düzenleme, oyuncu profili, hanedan kurma, hanedanlar, hanedan sayfası, üyeler, kasa, davet/başvurular,
+yönetmelik/ayarlar, hanedan tarihi, kariyer, iş ilanları, ilan ayrıntısı, işveren paneli, ilan açma, ilan yönetimi, para gönder, birikim, işlem ayrıntısı/iade, krediler, kredi talepleri, kredi teklifi,
+kredi ayrıntısı, borçlar, ekonomi göstergeleri, şirketler, şirket kurma, şirket sayfası, şirket yönetimi, ortaklar kurulu,
+kasa ve rapor, hisse piyasası, hisse ayrıntısı, ticari sözleşmeler, sözleşme teklifi, sözleşme ayrıntısı.
+
+## Bilinçli olarak sonraki aşamalara bırakılanlar
+
+Gerçek zamanlı Socket.IO (7), medya/spor (8), siyaset/seçim, devlet ihaleleri, vergi oranlarını değiştirme, Merkez Bankası (9), adalet/diplomasi (10), sezon geçişi (11), yönetici paneli (12).
+Hanedanların doğrudan şirket sahibi olması henüz yoktur (hisseleri yalnızca oyuncular tutar); hangi aşamada ekleneceği belirlenmedi.
+Uygulamada bu bölümler gerçek veri gösterir ya da hangi aşamada açılacaklarını yazar; işlevsiz buton yoktur.

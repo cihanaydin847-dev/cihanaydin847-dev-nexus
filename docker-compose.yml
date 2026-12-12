@@ -1,0 +1,29 @@
+# Yerel geliştirme altyapısı: PostgreSQL + Redis
+# Kullanım: npm run infra:up
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hanedan
+      POSTGRES_PASSWORD: hanedan_yerel
+      POSTGRES_DB: hanedan
+    ports: ["55432:5432"]
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hanedan -d hanedan"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["56379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:
+  redisdata:
