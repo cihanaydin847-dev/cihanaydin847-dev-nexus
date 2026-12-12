@@ -1,10 +1,10 @@
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
-import { COMPANY_ROLE_INFO, ROADMAP, type PlayerProfileDto } from '@hanedan/shared'
+import { COMPANY_ROLE_INFO, OFFICE_END_REASONS, PARTY_ROLE_INFO, type PlayerProfileDto } from '@hanedan/shared'
 import { Emblem } from './Emblem'
 import { CareerHistory } from './Career'
 import { DynastyMemberships } from './Dynasty'
-import { Badge, Card, Divider, PhaseBadge, Row, SectionHeader, T } from './ui'
+import { Badge, Card, Divider, Row, SectionHeader, T } from './ui'
 import { formatDate, formatRelative } from '@/lib/format'
 import { colors, space } from '@/theme'
 
@@ -79,7 +79,38 @@ export function ProfileCard({ p, email }: { p: PlayerProfileDto; email?: string 
           testID="profile-dynasty"
         />
         <Divider />
-        <Row label="Siyasi parti" value={p.party ? p.party.name : <Pending phase={ROADMAP.politics!} />} />
+        <Row
+          label="Siyasi parti"
+          value={
+            p.party ? (
+              <Pressable onPress={() => router.push(`/parti/${p.party!.id}`)} accessibilityRole="link" style={{ flexShrink: 1 }}>
+                <T variant="body" style={{ color: colors.goldBright, textAlign: 'right' }} numberOfLines={1}>
+                  {p.party.abbreviation} · {PARTY_ROLE_INFO[p.party.role]}
+                </T>
+              </Pressable>
+            ) : (
+              <Muted text="Partisiz" />
+            )
+          }
+          testID="profile-party"
+        />
+      </Card>
+
+      <SectionHeader title="Makamlar" />
+      <Card testID="profile-offices">
+        {p.offices.length ? (
+          p.offices.map((o, i) => (
+            <View key={`${o.office}-${o.startedAt}`}>
+              {i > 0 ? <Divider /> : null}
+              <Row
+                label={`${o.name}${o.party ? ` (${o.party})` : ''}`}
+                value={o.endedAt ? `${formatDate(o.startedAt)} – ${formatDate(o.endedAt)}${o.endReason ? ` · ${(OFFICE_END_REASONS as Record<string, string>)[o.endReason]}` : ''}` : `Görevde · ${formatDate(o.startedAt)}`}
+              />
+            </View>
+          ))
+        ) : (
+          <Muted text="Seçilmiş ya da atanmış makamı yok" />
+        )}
       </Card>
 
       <SectionHeader title="Şirketler" />
@@ -109,13 +140,4 @@ export function ProfileCard({ p, email }: { p: PlayerProfileDto; email?: string 
 
 function Muted({ text }: { text: string }) {
   return <T variant="body" style={{ color: colors.textMuted }}>{text}</T>
-}
-
-function Pending({ phase }: { phase: number }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <T variant="body" style={{ color: colors.textMuted }}>—</T>
-      <PhaseBadge phase={phase} />
-    </View>
-  )
 }

@@ -163,6 +163,15 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
         if (article) this.server.to(WORLD).emit('media:article_published', { article })
         return
       }
+      case 'election_turnout':
+        this.server.to(WORLD).emit('election:turnout', { electionId: String(p.id), turnout: Number(p.n) })
+        return
+      case 'election_result':
+        this.server.to(WORLD).emit('election:result', { electionId: String(p.id) })
+        return
+      case 'law':
+        this.server.to(WORLD).emit('law:updated', { lawId: String(p.id), status: String(p.s), yes: Number(p.y), no: Number(p.n), abstain: Number(p.a) })
+        return
       case 'ledger': {
         const e = await this.prisma.ledgerEntry.findUnique({
           where: { id: BigInt(String(p.id)) },

@@ -10,7 +10,7 @@ export interface ResolvedChannel {
   dbKey: string
   /** İzleyiciye göre anahtar */
   key: string
-  /** DYNASTY/COMPANY: kurum kimliği · DIRECT: karşı oyuncu */
+  /** DYNASTY/COMPANY/PARTY: kurum kimliği · DIRECT: karşı oyuncu */
   targetId: string | null
   /** DIRECT: dizi (henüz yoksa null) */
   threadId: string | null
@@ -39,6 +39,11 @@ export class ChatAccessService {
     return o + h + e > 0
   }
 
+  async isPartyMember(partyId: string, playerId: string) {
+    const n = await this.prisma.partyMember.count({ where: { partyId, playerId, status: 'ACTIVE', party: { status: 'ACTIVE' } } })
+    return n > 0
+  }
+
   /** Kanalı çözer ve erişimi denetler. Erişim yoksa 404 (kanalın varlığı sızdırılmaz). */
   async resolve(key: string, playerId: string): Promise<ResolvedChannel> {
     const p = parseChatKey(key)
@@ -51,6 +56,10 @@ export class ChatAccessService {
     if (p.kind === 'COMPANY') {
       if (!(await this.isCompanyMember(p.id!, playerId))) throw Errors.notFound('Sohbet bulunamadı.')
       return { kind: 'COMPANY', dbKey: key, key, targetId: p.id, threadId: null }
+    }
+    if (p.kind === 'PARTY') {
+      if (!(await this.isPartyMember(p.id!, playerId))) throw Errors.notFound('Sohbet bulunamadı.')
+      return { kind: 'PARTY', dbKey: key, key, targetId: p.id, threadId: null }
     }
     const peer = p.id!
     if (peer === playerId) throw Errors.badRequest('SELF_MESSAGE', 'Kendinize mesaj gönderemezsiniz.')
@@ -80,6 +89,10 @@ export class ChatAccessService {
       for (const r of h) m.set(r.holder.id, r.holder.userId)
       for (const r of e) m.set(r.employee.id, r.employee.userId)
       return [...m].map(([playerId, userId]) => ({ playerId, userId }))
+    }
+    if (prefix === 'party') {
+      const rows = await this.prisma.partyMember.findMany({ where: { partyId: id, status: 'ACTIVE' }, select: { player: { select: { id: true, userId: true } } } })
+      return rows.map((r) => ({ userId: r.player.userId, playerId: r.player.id }))
     }
     const t = await this.prisma.directThread.findUnique({ where: { id }, select: { a: { select: { id: true, userId: true } }, b: { select: { id: true, userId: true } } } })
     if (!t) return []

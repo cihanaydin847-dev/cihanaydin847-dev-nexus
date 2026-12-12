@@ -16,6 +16,8 @@ export default function Indicators() {
         <Row label="Oyuncu hesapları" value={formatAkce(e.playerMoney)} />
         <Row label="Hanedan kasaları" value={formatAkce(e.dynastyMoney)} />
         <Row label={`Şirket kasaları (${e.activeCompanies} şirket)`} value={formatAkce(e.companyMoney)} testID="company-money" />
+        <Row label="Parti kasaları" value={formatAkce(e.partyMoney)} testID="party-money" />
+        <Row label="Devlet bütçeleri (bakanlık ve valilik)" value={formatAkce(e.stateBudgets)} testID="state-budgets" />
         <Row label="Devlet Hazinesi" value={formatAkce(e.stateTreasury)} testID="state-treasury" />
         <Row label="Vatandaş sayısı" value={String(e.citizens)} />
         <Row label="Defter denetimi" value={<Badge text={e.ledgerOk ? 'Dengeli' : 'UYUMSUZLUK'} tone={e.ledgerOk ? 'success' : 'crimson'} />} testID="ledger-status" />
@@ -38,7 +40,7 @@ export default function Indicators() {
         <Row label="Transfer vergisi" value={formatRate(e.tax.transferTaxBps)} />
         <Row label="Gelir (maaş) vergisi" value={formatRate(e.tax.incomeTaxBps)} />
         <Row label="Son değişiklik" value={formatDate(e.tax.updatedAt)} />
-        <T variant="caption">Oranları Aşama 9'da seçilen hükümet yasal sınırlar içinde değiştirebilecek; şu an kuruluş oranları geçerli. Hazinedeki paranın harcanması da hükümet bütçesiyle gelecek.</T>
+        <T variant="caption">Oranları yalnızca Meclisin kabul ettiği vergi kanunu yasal sınırlar içinde değiştirir. Hazineden harcama yalnızca bütçe kanunuyla bakanlık ve valilik bütçelerine aktarılarak yapılır.</T>
       </Card>
     </Screen>
   )

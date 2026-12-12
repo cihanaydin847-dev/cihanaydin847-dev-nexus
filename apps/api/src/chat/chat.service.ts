@@ -62,7 +62,7 @@ export class ChatService {
 
   async channels(userId: string): Promise<ChatChannelDto[]> {
     const me = await this.players.requireProfile(userId)
-    const [membership, officer, holdings, job, threads] = await Promise.all([
+    const [membership, officer, holdings, job, threads, party] = await Promise.all([
       this.prisma.dynastyMember.findFirst({ where: { playerId: me.id, leftAt: null, dynasty: { status: 'ACTIVE' } }, select: { dynasty: { select: { id: true, name: true } } } }),
       this.prisma.companyOfficer.findMany({ where: { playerId: me.id, company: { status: 'ACTIVE' } }, select: { company: { select: { id: true, name: true } } } }),
       this.prisma.shareHolding.findMany({ where: { holderId: me.id, company: { status: 'ACTIVE' } }, select: { company: { select: { id: true, name: true } } } }),
@@ -73,6 +73,7 @@ export class ChatService {
         take: 50,
         include: { a: senderSelect, b: senderSelect },
       }),
+      this.prisma.partyMember.findFirst({ where: { playerId: me.id, status: 'ACTIVE', party: { status: 'ACTIVE' } }, select: { party: { select: { id: true, name: true } } } }),
     ])
     const companies = new Map<string, string>()
     for (const r of [...officer, ...holdings]) companies.set(r.company.id, r.company.name)
@@ -82,6 +83,7 @@ export class ChatService {
       { key: 'global', dbKey: 'global', kind: 'GLOBAL', title: CHAT_KIND_INFO.GLOBAL.name, subtitle: 'Bütün vatandaşlar', peer: null, canPost: true },
     ]
     if (membership) base.push({ key: `dynasty:${membership.dynasty.id}`, dbKey: `dynasty:${membership.dynasty.id}`, kind: 'DYNASTY', title: membership.dynasty.name, subtitle: CHAT_KIND_INFO.DYNASTY.name, peer: null, canPost: true })
+    if (party) base.push({ key: `party:${party.party.id}`, dbKey: `party:${party.party.id}`, kind: 'PARTY', title: party.party.name, subtitle: CHAT_KIND_INFO.PARTY.name, peer: null, canPost: true })
     for (const [id, name] of companies) base.push({ key: `company:${id}`, dbKey: `company:${id}`, kind: 'COMPANY', title: name, subtitle: CHAT_KIND_INFO.COMPANY.name, peer: null, canPost: true })
     const peers = threads.map((t) => (t.aId === me.id ? t.b : t.a))
     const online = await this.presence.isOnline(peers.map((p) => p.id))
@@ -181,6 +183,11 @@ export class ChatService {
       const c = await this.prisma.company.findUnique({ where: { id: ch.targetId! }, select: { name: true } })
       title = c?.name ?? title
       subtitle = CHAT_KIND_INFO.COMPANY.name
+    }
+    if (ch.kind === 'PARTY') {
+      const pt = await this.prisma.politicalParty.findUnique({ where: { id: ch.targetId! }, select: { name: true } })
+      title = pt?.name ?? title
+      subtitle = CHAT_KIND_INFO.PARTY.name
     }
     if (ch.kind === 'DIRECT') {
       const p = await this.prisma.playerProfile.findUnique({ where: { id: ch.targetId! }, select: { id: true, username: true, avatar: true } })

@@ -257,6 +257,10 @@ export interface EconomyOverviewDto {
   playerMoney: string
   dynastyMoney: string
   companyMoney: string
+  /** Siyasi parti kasaları */
+  partyMoney: string
+  /** Meclisin bütçe kanunuyla hazineden aktarılan bakanlık/valilik bütçeleri */
+  stateBudgets: string
   activeCompanies: number
   stateTreasury: string
   taxCollected24h: string

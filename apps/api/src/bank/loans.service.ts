@@ -232,6 +232,9 @@ export class LoansService implements OnModuleInit, OnModuleDestroy {
         borrowerId = b.id
       }
       if (borrowerId === lender.id) throw Errors.badRequest('SELF_LOAN', 'Kendinize kredi veremezsiniz.')
+      // Merkez Bankası faiz politikası: azami toplam faiz
+      const { maxLoanRateBps } = await tx.taxPolicy.findUniqueOrThrow({ where: { id: 1 }, select: { maxLoanRateBps: true } })
+      if (input.rateBps > maxLoanRateBps) throw unprocessable('RATE_CAP', `Merkez Bankası azami toplam faizi ${formatRate(maxLoanRateBps)} olarak belirledi.`)
       const main = await tx.account.findUniqueOrThrow({ where: { playerId_kind: { playerId: lender.id, kind: 'MAIN' } } })
       if (main.balance < BigInt(input.principal)) throw unprocessable('INSUFFICIENT_FUNDS', 'Teklif ettiğiniz anapara ana hesabınızda bulunmalı.')
       try {

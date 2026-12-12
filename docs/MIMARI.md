@@ -124,7 +124,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
 - **İade:** yalnız alıcı, 7 gün içinde, bir kez (`reverses_id` benzersiz). `REVERSAL` işlemi alıcıdan gönderene tutarı
   geri taşır; vergi iade edilmez. Orijinal kayıt değişmez, iade ayrı kayıttır.
 - **Vergi politikası:** tek satırlık `tax_policies` (transfer %1, gelir %5; veritabanı aralık kısıtlı). Oranları değiştirme
-  ve hazine harcaması Aşama 9'da seçilmiş makamlara açılacak.
+  ve hazine harcaması Aşama 9 ile seçilmiş makamlara açıldı (vergi kanunu, bütçe kanunu, hibeler).
 - **Krediler (oyuncudan oyuncuya; para yaratmaz):** talep (borçlu başına tek açık) → teklif (alacaklı bakiyesi anaparayı
   karşılamalı; 3 gün geçerli) → borçlu kabul eder → `LOAN_DISBURSEMENT` (`loan-disbursement:<kredi>`). Toplam borç =
   anapara × (1 + faiz); günlük taksit = toplam / vade (yukarı yuvarlanır). `LoansService` dakikada bir (Redis kilidi) vadesi
@@ -134,7 +134,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
   anapara 100–100.000 ak, vade 1–30 gün, faiz en fazla %30.
 - **Borçlar ekranı:** kredi borç/alacakları ve ödenmemiş maaşlar (çalışan alacağı, işveren borcu).
 - **Ekonomi göstergeleri:** para arzı (= −MINT bakiyesi), oyuncu/hanedan/devlet paraları, son 24 saat vergi/transfer/maaş
-  hacmi, kredi istatistikleri, defter denetimi (`ledger_health`). Merkez Bankası (seçimle gelir) Aşama 9'da.
+  hacmi, kredi istatistikleri, defter denetimi (`ledger_health`). Merkez Bankası Başkanı Aşama 9 ile seçimle gelir (faiz tavanı).
 
 ## Şirketler (Aşama 6)
 
@@ -172,7 +172,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
   sorgulanarak kişisel odalara gönderilir; üyelikten çıkan biri mesaj almaz, oda bayatlaması olmaz.
 - **Olaylar:** `notification:new`, `chat:new_message`, `chat:message_hidden`, `world:event`, `economy:transaction`,
   `dynasty:member_joined/left`, `company:share_changed`, `player:online/offline`, `season:phase_changed`, `session:revoked`.
-  `media:article_published` (Aşama 8). Seçim, makam ve diplomasi olayları ilgili aşamalarla eklenecek.
+  `media:article_published` (Aşama 8). `election:turnout`, `election:result`, `law:updated` (Aşama 9). Diplomasi olayları Aşama 10 ile.
 - **Kaçırılanlar:** bildirimler kalıcıdır; yeniden bağlanan istemci `sync` ile son bildirim kimliğinden sonrasını,
   okunmamış sayılarını ve çevrimiçi sayısını alır. Açık sohbet ekranı `?after=<son mesaj>` ile eksik mesajları çeker.
 - **Oturum güvenliği:** çıkış/oturum iptali ya da hesap askıya alma anında ilgili soketler `session:revoked` alıp kesilir.
@@ -183,7 +183,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
   gönderimde tek kayıt. Okunmamış sayacı (`chat_read_states`). Kendi mesajını silme (herkese "silindi" görünür).
 - **Engelleme ve şikâyet:** engelleme iki yönlü özel mesajı yasaklar; engellenenin mesajları geçmişte sunucuda süzülür,
   genel sohbette canlı gelenler istemcide gizlenir. Şikâyetler (`content_reports`) kaydedilir; 3 farklı oyuncu şikâyet
-  edince mesaj otomatik gizlenir. Moderatör inceleme kuyruğu Aşama 8 ile geldi (`/moderasyon`); tam yönetici paneli Aşama 12. Parti sohbetleri Aşama 9'da.
+  edince mesaj otomatik gizlenir. Moderatör inceleme kuyruğu Aşama 8 ile geldi (`/moderasyon`); tam yönetici paneli Aşama 12. Parti sohbeti (`party:<id>`) Aşama 9'da geldi: yalnızca etkin üyeler okur ve yazar.
 
 ## Medya (Aşama 8)
 
@@ -225,6 +225,43 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
   Sporcusu olmayan kulüp hükmen yenilir. Sezon bitince lider şampiyon olur: +20 prestij ve gündem olayı;
   para ödülü yoktur (turnuvalar ve ödüller Aşama 11).
 
+## Siyaset ve seçimler (Aşama 9)
+
+Bütün kararlar sunucuda; istemci yalnızca istek gönderir. Siyasi işlemler `hanedan:politics` danışma kilidiyle sıraya
+girer (seçim sayımı, kanun sonucu, atama ve istifa aynı anda çakışmaz).
+
+- **Partiler:** kuruluş 2.000 ak (hazineye, tekrar korumalı). Ad ve kısaltma (2–6 harf) etkin partiler arasında
+  benzersiz. Oyuncu aynı anda tek partide (üye ya da başvuru). Genel başkan + en fazla 6 yönetim kurulu üyesi.
+  Serbest ya da onaylı üyelik. Parti kasası (`PARTY` hesabı): herkes bağış yapar (transfer vergisi), genel başkan
+  yalnızca etkin üyelere ödeme yapar (gelir vergisi). Genel başkan devretmeden ayrılamaz. Merkez Bankası Başkanı ve
+  Merkez Bankası adayı partiye üye olamaz.
+- **Seçim takvimi (her sezon):** adaylık 15. gün, oy verme 21–24. gün. Üç seçim: Meclis (15 sandalye, parti listeleri,
+  sınırlı D'Hondt — parti listesindeki adaydan fazla sandalye alamaz; yeterli aday yoksa sandalye boş kalır), Vali ve
+  Merkez Bankası Başkanı (doğrudan, en çok oy; eşitlikte önce başvuran; aday yoksa makam boş kalır). Adaylık 100 ak,
+  oyuncu bir sezonda tek seçimde aday. Meclis adayı partili, Merkez Bankası adayı partisiz olmalı.
+- **Oy gizliliği ve tek oy:** `election_ballots` (seçim+seçmen birincil anahtarı) yalnızca "oy kullandı" bilgisini,
+  `votes` yalnızca seçimi tutar — seçmen kimliği ve zaman damgası yoktur, kimlik `gen_random_uuid`. İkisi aynı
+  işlemde yazılır; ertelenmiş tetikleyici oy pusulası sayısı = oy sayısı = katılım eşitliğini her işlem sonunda denetler.
+  İki tablo da değiştirilemez/silinemez (tetikleyici). Seçmen en az 24 saat önce vatandaş olmuş olmalı.
+- **Sayım:** zamanlayıcı (60 sn, Redis kilidi) kapanan seçimleri sayar. Yeni Meclis: eski milletvekili, Meclis Başkanı,
+  Hükümet Başkanı ve bakanların görevi `ELECTION` ile biter, açık teklifler düşer. Sonuç ve katılım `pg_notify` ile
+  işlem tamamlandıktan sonra yayınlanır. Ara seçim yoktur.
+- **Meclis:** milletvekili teklif verir (aynı anda en fazla 2 açık); türler: genel kanun, vergi kanunu, bütçe (yalnızca
+  Hükümet Başkanı, hazineyi aşamaz), güven oylaması (Hükümet Başkanı seçimi), Meclis Başkanı seçimi, gensoru. Vergi,
+  bütçe, güven ve Meclis Başkanı türlerinden aynı anda tek açık teklif (kısmi benzersiz indeks). Oylar açık ve kesin;
+  kabul için dolu sandalyelerin salt çoğunluğu; sonuç belli olunca erken, 48 saatte kesin karar. Kabulde etki aynı
+  işlemde uygulanır (vergi oranı, `budget-law:<id>` anahtarlı bütçe aktarımı, makam ataması, görevden düşürme);
+  uygulanamazsa teklif "düştü" olur. Meclis Başkanı yalnızca oy almamış genel teklifleri gerekçeyle gündemden kaldırır.
+- **Hükümet:** Hükümet Başkanı bakanları atar/görevden alır (Ekonomi, Medya, Spor, Bayındırlık). Bir oyuncu tek yürütme
+  makamında (kısmi benzersiz indeks). Hükümet Başkanı düşerse ya da istifa ederse bakanlar da düşer.
+- **Bütçeler:** her bakanlık ve valilik için sistem hesabı (`BUDGET_*`); para yalnızca bütçe kanunuyla gelir. Hibe en
+  fazla 50.000 ak; Ekonomi → oyuncu/şirket, Medya → yayın kuruluşu, Spor → kulüp, Vali → oyuncu/şirket. Makam sahibi
+  kendine, yönettiği/ortak olduğu şirkete, sahibi/çalışanı olduğu kuruluşa, yönetiminde olduğu kulübe hibe veremez.
+  Bayındırlık ihaleleri: azami bedel bütçede ayrılır, en düşük teklif kazanır, bakanın şirketleri teklif veremez.
+- **Merkez Bankası:** yalnızca oyuncular arası kredi faiz tavanını belirler (`tax_policies.max_loan_rate_bps`) ve rapor
+  yayımlar. Para basma, hesaplara müdahale yetkisi yoktur. Para arzı göstergesi devlet bütçelerini de sayar.
+- **Basın desteği:** yayın kuruluşu sahibi/editörü seçimde bir parti ya da adayı gerekçeyle destekler.
+
 ## Sezon
 
 - Açılışta etkin sezon yoksa 1. sezon oluşturulur (danışma kilidi; kısmi benzersiz indeks ile tek etkin sezon).
@@ -244,6 +281,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
 | `20261212220000_companies` | Şirket, yetkili, hisse, ortaklar kurulu önerisi/oy, hisse emri/işlemi, ürün, satış, ticari sözleşme/olay tabloları; şirket hesabı; yeni defter işlem türleri; işveren türü `COMPANY`; hisse toplamı ertelenmiş tetikleyicisi, tek genel müdür, tek açık öneri, ad benzersizliği, tutar/biçim kısıtları |
 | `20261213090000_realtime` | Özel mesaj dizisi, sohbet mesajı, okuma durumu, engelleme, içerik şikâyeti tabloları; kanal anahtarı/gizleme/kendini engelleme kısıtları; `pg_notify` yayın tetikleyicileri (bildirim, sohbet, gündem, defter, hanedan üyeliği, hisse işlemi, oturum iptali, hesap durumu) |
 | `20261214090000_media_sports` | Medya kuruluşu, kadro, haber, okunma, tepki, yorum, abonelik, reklam; kulüp, üye, transfer, lig, lig kaydı, maç, sponsorluk, taraftar tabloları; `MEDIA`/`CLUB` hesap türleri ve yeni defter işlem türleri; şikâyetin haber/yorum hedefi (tam bir hedef kısıtı); tek manşet, tek başkan, tek sporcu kulübü, tek açık transfer indeksleri; itibar, haber durumu, sözleşme biçimi kısıtları; haber yayın tetikleyicisi |
+| `20261215090000_politics` | Parti, üyelik, makam dönemi, seçim, aday, oy pusulası, gizli oy, parti sonucu, basın desteği, kanun, kanun oyu, hibe, ihale, ihale teklifi, resmî rapor tabloları; `PARTY` hesap türü ve 5 devlet bütçesi hesabı; yeni defter işlem türleri; parti sohbet anahtarı; faiz tavanı; tek makam sahibi/tek yürütme makamı/tek sandalye, tek açık kanun türü indeksleri; oy pusulası = oy = katılım ertelenmiş tetikleyicisi; oyların değiştirilemezliği; seçim ve kanun yayın tetikleyicileri |
 
 Uygulanmış göç dosyaları değiştirilmez; düzeltmeler yeni göçle yapılır.
 
@@ -255,11 +293,12 @@ profil düzenleme, oyuncu profili, hanedan kurma, hanedanlar, hanedan sayfası, 
 yönetmelik/ayarlar, hanedan tarihi, kariyer, iş ilanları, ilan ayrıntısı, işveren paneli, ilan açma, ilan yönetimi, para gönder, birikim, işlem ayrıntısı/iade, krediler, kredi talepleri, kredi teklifi,
 kredi ayrıntısı, borçlar, ekonomi göstergeleri, şirketler, şirket kurma, şirket sayfası, şirket yönetimi, ortaklar kurulu,
 kasa ve rapor, hisse piyasası, hisse ayrıntısı, ticari sözleşmeler, sözleşme teklifi, sözleşme ayrıntısı, sohbetler,
-sohbet (genel/hanedan/şirket/özel), engellenen oyuncular, medya, yayın kuruluşu kurma, kuruluş sayfası, kuruluş yönetimi,
-haber yazma, haber, moderasyon kuyruğu (moderatör), spor, kulüp kurma, kulüp sayfası, kulüp yönetimi, transferler, lig. Kök düzeyde canlı bağlantı sağlayıcısı: bildirim kartı ve bağlantı koptu uyarısı.
+sohbet (genel/hanedan/şirket/parti/özel), engellenen oyuncular, medya, yayın kuruluşu kurma, kuruluş sayfası, kuruluş yönetimi,
+haber yazma, haber, moderasyon kuyruğu (moderatör), spor, kulüp kurma, kulüp sayfası, kulüp yönetimi, transferler, lig, siyaset, parti kurma, parti sayfası, parti yönetimi, seçim, meclis, kanun teklifi, kanun, devlet ve hükümet, bütçe. Kök düzeyde canlı bağlantı sağlayıcısı: bildirim kartı ve bağlantı koptu uyarısı.
 
 ## Bilinçli olarak sonraki aşamalara bırakılanlar
 
-Siyaset/seçim, medyanın seçim desteği, parti sohbetleri, devlet ihaleleri, vergi oranlarını değiştirme, Merkez Bankası (9), adalet/diplomasi (10), sezon geçişi (11), yönetici paneli (12).
+Adalet ve Yargı Konseyi Başkanı, diplomasi, hanedan kararları (10), sezon geçişi (11), yönetici paneli (12).
+Siyasette henüz olmayanlar: meclis komisyonları, parti kapatma/birleşme, ara seçim (boş sandalye bir sonraki seçime kadar boş kalır), partilerin medyaya ücretli reklam vermesi.
 Medya kuruluşu/kulüp satışı ve kapatılması, sporcu maaşları henüz yoktur. Hanedanların doğrudan şirket sahibi olması henüz yoktur (hisseleri yalnızca oyuncular tutar); hangi aşamada ekleneceği belirlenmedi.
 Uygulamada bu bölümler gerçek veri gösterir ya da hangi aşamada açılacaklarını yazar; işlevsiz buton yoktur.

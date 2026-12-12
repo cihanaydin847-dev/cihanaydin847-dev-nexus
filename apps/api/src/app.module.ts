@@ -22,6 +22,7 @@ import { ChatModule } from './chat/chat.module.js'
 import { RealtimeModule } from './realtime/realtime.module.js'
 import { MediaModule } from './media/media.module.js'
 import { SportsModule } from './sports/sports.module.js'
+import { PoliticsModule } from './politics/politics.module.js'
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { SportsModule } from './sports/sports.module.js'
     RealtimeModule,
     MediaModule,
     SportsModule,
+    PoliticsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

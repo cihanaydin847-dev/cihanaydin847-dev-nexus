@@ -4,7 +4,7 @@ import { PrismaService, type Tx } from '../core/prisma.service.js'
 
 /**
  * Vergi politikası ve Devlet Hazinesi. Oranlar veritabanındaki tek satırdan okunur (sınırlar CHECK kısıtıyla zorunlu);
- * Aşama 9'da seçilmiş hükümet bu satırı yasal sınırlar içinde değiştirebilecek.
+ * Bu satırı yalnızca Meclisin kabul ettiği vergi kanunu (ve faiz tavanı için Merkez Bankası Başkanı) değiştirir.
  */
 @Injectable()
 export class TaxService {

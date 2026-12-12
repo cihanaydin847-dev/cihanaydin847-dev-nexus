@@ -7,11 +7,12 @@ import type { NotificationDto, SeasonDto, WorldEventDto } from './api.js'
 // ----------------------------------------------------------------------------
 
 /** Sohbet kanalı türleri. Siyasi parti sohbetleri partilerle birlikte Aşama 9'da gelir. */
-export const CHAT_KINDS = ['GLOBAL', 'DYNASTY', 'COMPANY', 'DIRECT'] as const
+export const CHAT_KINDS = ['GLOBAL', 'DYNASTY', 'COMPANY', 'PARTY', 'DIRECT'] as const
 export type ChatKind = (typeof CHAT_KINDS)[number]
 export const CHAT_KIND_INFO: Record<ChatKind, { name: string; icon: string }> = {
   GLOBAL: { name: 'Genel sohbet', icon: 'earth' },
   DYNASTY: { name: 'Hanedan sohbeti', icon: 'shield-crown-outline' },
+  PARTY: { name: 'Parti sohbeti', icon: 'flag-variant-outline' },
   COMPANY: { name: 'Şirket sohbeti', icon: 'office-building-outline' },
   DIRECT: { name: 'Özel mesaj', icon: 'message-text-outline' },
 }
@@ -29,14 +30,14 @@ export const CHAT_PAGE_SIZE = 50
  *  global · dynasty:<hanedanId> · company:<şirketId> · dm:<karşıOyuncuId>
  */
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-export const CHAT_KEY_RE = new RegExp(`^(global|(dynasty|company|dm):${uuid})$`)
+export const CHAT_KEY_RE = new RegExp(`^(global|(dynasty|company|party|dm):${uuid})$`)
 export const chatKeySchema = z.string().regex(CHAT_KEY_RE, 'Geçersiz sohbet kanalı')
 
 export function parseChatKey(key: string): { kind: ChatKind; id: string | null } | null {
   if (!CHAT_KEY_RE.test(key)) return null
   if (key === 'global') return { kind: 'GLOBAL', id: null }
   const [p, id] = key.split(':') as [string, string]
-  return { kind: p === 'dynasty' ? 'DYNASTY' : p === 'company' ? 'COMPANY' : 'DIRECT', id }
+  return { kind: p === 'dynasty' ? 'DYNASTY' : p === 'company' ? 'COMPANY' : p === 'party' ? 'PARTY' : 'DIRECT', id }
 }
 
 export const sendMessageSchema = z.object({
@@ -130,6 +131,12 @@ export interface ServerEvents {
   'season:phase_changed': (p: { season: SeasonDto }) => void
   'session:revoked': (p: { reason: string }) => void
   'media:article_published': (p: { article: ArticleBriefDto }) => void
+  /** Seçimde oy kullanıldı: yalnızca katılım sayısı (oyların dağılımı sayımdan önce açıklanmaz) */
+  'election:turnout': (p: { electionId: string; turnout: number }) => void
+  /** Seçim sonuçlandı */
+  'election:result': (p: { electionId: string }) => void
+  /** Meclis oylaması değişti */
+  'law:updated': (p: { lawId: string; status: string; yes: number; no: number; abstain: number }) => void
 }
 
 /** İstemci → sunucu: yeniden bağlanınca kaçırılan bildirimleri ister. */

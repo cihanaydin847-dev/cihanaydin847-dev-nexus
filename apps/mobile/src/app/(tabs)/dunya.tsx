@@ -90,13 +90,12 @@ export default function World() {
         <NavRow
           icon="forum-outline"
           title="Sohbetler ve özel mesajlar"
-          text="Hanedan, şirket ve özel mesajlaşma"
+          text="Hanedan, şirket, parti ve özel mesajlaşma"
           badge={rt.dmUnread || undefined}
           onPress={() => router.push('/sohbetler')}
           testID="nav-chats"
         />
       </Card>
-      <T variant="caption">Siyasi parti sohbetleri partilerle birlikte Aşama {ROADMAP.politics} ile açılacak.</T>
 
       <SectionHeader title="Dünya gündemi" />
       <Card testID="world-agenda">
@@ -123,11 +122,12 @@ export default function World() {
         <NavRow icon="newspaper-variant-outline" title="Medya" text={`Gazete, televizyon, haber siteleri${stats.data ? ` · ${stats.data.outlets} kuruluş` : ''}`} onPress={() => router.push('/medya')} testID="nav-media" />
         <Divider />
         <NavRow icon="soccer" title="Spor" text={`Kulüpler, ligler, transferler${stats.data ? ` · ${stats.data.clubs} kulüp` : ''}`} onPress={() => router.push('/spor')} testID="nav-sports" />
+        <Divider />
+        <NavRow icon="vote-outline" title="Siyaset" text={`Partiler, seçimler, meclis, hükümet${stats.data ? ` · ${stats.data.parties} parti` : ''}`} onPress={() => router.push('/siyaset')} testID="nav-politics" />
       </Card>
       <Roadmap
         items={[
-          { icon: 'vote-outline', title: 'Siyaset ve seçimler', text: 'Partiler, meclis, hükümet ve kanunlar.', phase: ROADMAP.politics! },
-          { icon: 'town-hall', title: 'Devlet makamları', text: 'Vali, Meclis Başkanı, Merkez Bankası Başkanı…', phase: ROADMAP.politics! },
+          { icon: 'scale-balance', title: 'Yargı Konseyi Başkanı', text: 'Bağımsız yargı makamı; yargı sistemiyle birlikte açılır.', phase: ROADMAP.justice! },
           { icon: 'gavel', title: 'Yargı', text: 'Davalar, deliller, kararlar ve temyiz.', phase: ROADMAP.justice! },
           { icon: 'handshake-outline', title: 'Diplomasi', text: 'İttifaklar, anlaşmalar, ambargolar.', phase: ROADMAP.diplomacy! },
           { icon: 'trophy-outline', title: 'Sıralamalar ve tarih arşivi', text: 'Sezon şampiyonları ve dünya tarihi.', phase: ROADMAP.seasons! },

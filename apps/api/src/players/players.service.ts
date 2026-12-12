@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import {
+  OFFICE_INFO,
   CURRENCY,
   DYNASTY_ROLE_INFO,
   OCCUPATION_INFO,
@@ -32,7 +33,9 @@ export type DynastyBrief = PlayerProfileDto['dynasty']
 export type JobBrief = { occupation: string; employer: string; jobTitle: string } | null
 export type CompanyBriefs = PlayerProfileDto['companies']
 
-export function toProfileDto(p: PlayerProfile, dynasty: DynastyBrief = null, job: JobBrief = null, companies: CompanyBriefs = [], online = false): PlayerProfileDto {
+export type PoliticsBrief = { party: PlayerProfileDto['party']; offices: PlayerProfileDto['offices'] }
+
+export function toProfileDto(p: PlayerProfile, dynasty: DynastyBrief = null, job: JobBrief = null, companies: CompanyBriefs = [], online = false, politics: PoliticsBrief = { party: null, offices: [] }): PlayerProfileDto {
   return {
     id: p.id,
     username: p.username,
@@ -45,12 +48,13 @@ export function toProfileDto(p: PlayerProfile, dynasty: DynastyBrief = null, job
     prestige: p.prestige,
     reputation: p.reputation,
     loyalty: p.loyalty,
-    // Meslek/işveren etkin iş sözleşmesinden gelir; parti sistemi Aşama 9'da doldurulacak.
+    // Meslek/işveren etkin iş sözleşmesinden gelir.
     occupation: job?.occupation ?? null,
     employer: job?.employer ?? null,
     jobTitle: job?.jobTitle ?? null,
     dynasty,
-    party: null,
+    party: politics.party,
+    offices: politics.offices,
     companies,
     lastSeenAt: p.lastSeenAt.toISOString(),
     online,
@@ -105,14 +109,29 @@ export class PlayersService {
     return [...out.values()]
   }
 
+  /** Parti üyeliği ve makam geçmişi (görevdekiler önce) */
+  async politicsBrief(profileId: string): Promise<PoliticsBrief> {
+    const [m, terms] = await Promise.all([
+      this.prisma.partyMember.findUnique({ where: { playerId: profileId }, select: { status: true, role: true, party: { select: { id: true, name: true, abbreviation: true, color: true } } } }),
+      this.prisma.officeTerm.findMany({ where: { playerId: profileId }, orderBy: [{ startedAt: 'desc' }], take: 20, select: { office: true, startedAt: true, endedAt: true, endReason: true, party: { select: { abbreviation: true } } } }),
+    ])
+    return {
+      party: m?.status === 'ACTIVE' ? { ...m.party, role: m.role } : null,
+      offices: terms
+        .sort((a, b) => Number(!!a.endedAt) - Number(!!b.endedAt))
+        .map((t) => ({ office: t.office, name: OFFICE_INFO[t.office].name, startedAt: t.startedAt.toISOString(), endedAt: t.endedAt?.toISOString() ?? null, endReason: t.endReason, party: t.party?.abbreviation ?? null })),
+    }
+  }
+
   async profileDto(p: PlayerProfile) {
-    const [dynasty, job, companies, online] = await Promise.all([
+    const [dynasty, job, companies, online, politics] = await Promise.all([
       this.dynastyBrief(p.id),
       this.jobBrief(p.id),
       this.companyBriefs(p.id),
       this.presence.isOnline([p.id]).catch(() => new Set<string>()),
+      this.politicsBrief(p.id),
     ])
-    return toProfileDto(p, dynasty, job, companies, online.has(p.id))
+    return toProfileDto(p, dynasty, job, companies, online.has(p.id), politics)
   }
 
   async me(userId: string): Promise<MeDto> {

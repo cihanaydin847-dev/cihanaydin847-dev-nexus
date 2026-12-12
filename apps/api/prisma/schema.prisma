@@ -163,7 +163,20 @@ model PlayerProfile {
   transfersReceived  SportsTransfer[]    @relation("TransferPlayer")
   transfersMade      SportsTransfer[]    @relation("TransferCreator")
   sponsorshipsMade   SportsSponsorship[]
-  clubFandoms        ClubFan[]
+
+  partiesChaired   PoliticalParty[]    @relation("PartyChair")
+  partyMembership  PartyMember?
+  officeTerms      OfficeTerm[]        @relation("TermHolder")
+  appointmentsMade OfficeTerm[]        @relation("TermAppointer")
+  candidacies      ElectionCandidate[]
+  ballots          ElectionBallot[]
+  lawsProposed     Law[]
+  lawVotes         LawVote[]
+  grantsMade       StateGrant[]        @relation("GrantBy")
+  grantsReceived   StateGrant[]        @relation("GrantPlayer")
+  tendersCreated   Tender[]
+  officeReports    OfficeReport[]
+  clubFandoms      ClubFan[]
 
   @@index([lastSeenAt(sort: Desc)])
   @@map("player_profiles")
@@ -180,6 +193,7 @@ enum AccountOwnerType {
   SYSTEM
   MEDIA
   CLUB
+  PARTY
 }
 
 enum AccountKind {
@@ -200,6 +214,7 @@ model Account {
   companyId     String?          @map("company_id") @db.Uuid
   mediaOutletId String?          @map("media_outlet_id") @db.Uuid
   sportsClubId  String?          @map("sports_club_id") @db.Uuid
+  partyId       String?          @map("party_id") @db.Uuid
   /// Sistem hesapları için sabit kod (ör. MINT)
   systemCode    String?          @unique @map("system_code") @db.VarChar(32)
   name          String           @db.VarChar(80)
@@ -207,11 +222,12 @@ model Account {
   allowNegative Boolean          @default(false) @map("allow_negative")
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  player  PlayerProfile? @relation(fields: [playerId], references: [id], onDelete: Restrict)
-  dynasty Dynasty?       @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
-  company Company?       @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  outlet  MediaOutlet?   @relation(fields: [mediaOutletId], references: [id], onDelete: Restrict)
-  club    SportsClub?    @relation(fields: [sportsClubId], references: [id], onDelete: Restrict)
+  player  PlayerProfile?  @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  dynasty Dynasty?        @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
+  company Company?        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  outlet  MediaOutlet?    @relation(fields: [mediaOutletId], references: [id], onDelete: Restrict)
+  club    SportsClub?     @relation(fields: [sportsClubId], references: [id], onDelete: Restrict)
+  party   PoliticalParty? @relation(fields: [partyId], references: [id], onDelete: Restrict)
   entries LedgerEntry[]
 
   @@unique([playerId, kind])
@@ -219,6 +235,7 @@ model Account {
   @@unique([companyId, kind])
   @@unique([mediaOutletId, kind])
   @@unique([sportsClubId, kind])
+  @@unique([partyId, kind])
   @@map("accounts")
 }
 
@@ -254,6 +271,13 @@ enum LedgerTxType {
   SPONSORSHIP
   SIGNING_FEE
   TRANSFER_FEE
+  PARTY_FOUNDING
+  PARTY_DONATION
+  PARTY_PAYOUT
+  CANDIDACY_FEE
+  BUDGET_ALLOCATION
+  STATE_GRANT
+  TENDER_PAYMENT
 }
 
 /// Bir ekonomik işlem. Girişlerinin toplamı her zaman sıfırdır; kayıtlar değiştirilemez/silinemez.
@@ -271,6 +295,8 @@ model LedgerTransaction {
   reverses   LedgerTransaction? @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict)
   reversedBy LedgerTransaction? @relation("Reversal")
   entries    LedgerEntry[]
+
+  stateGrant StateGrant?
 
   @@index([createdAt(sort: Desc)])
   @@map("ledger_transactions")
@@ -313,6 +339,8 @@ model Season {
 
   historyEvents HistoryEvent[]
   leagues       SportsLeague[]
+  elections     Election[]
+  laws          Law[]
 
   @@map("seasons")
 }
@@ -735,13 +763,15 @@ model EmployerReview {
 // Bankacılık (Aşama 5): vergi politikası ve oyuncular arası krediler
 // ---------------------------------------------------------------------------
 
-/// Tek satırlık vergi politikası. Oranlar baz puan (100 = %1). Aşama 9'da seçilmiş hükümet değiştirebilecek.
+/// Tek satırlık vergi politikası. Oranlar baz puan (100 = %1). Vergi oranlarını Meclisin vergi kanunu, faiz tavanını Merkez Bankası Başkanı değiştirir.
 model TaxPolicy {
   id              Int      @id @default(1)
   transferTaxBps  Int      @map("transfer_tax_bps")
   incomeTaxBps    Int      @map("income_tax_bps")
   updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
   updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  /// Merkez Bankası faiz politikası: yeni kredilerde azami toplam faiz (baz puan)
+  maxLoanRateBps  Int      @default(3000) @map("max_loan_rate_bps")
 
   @@map("tax_policies")
 }
@@ -960,6 +990,10 @@ model Company {
   ads          Advertisement[]      @relation("AdBuyerCompany")
   sponsorships SportsSponsorship[]
 
+  stateGrants StateGrant[]
+  tendersWon  Tender[]
+  tenderBids  TenderBid[]
+
   @@index([status, createdAt(sort: Desc)])
   @@index([sector, status])
   @@map("companies")
@@ -1177,6 +1211,7 @@ enum ChatKind {
   GLOBAL
   DYNASTY
   COMPANY
+  PARTY
   DIRECT
 }
 
@@ -1363,6 +1398,9 @@ model MediaOutlet {
   articles      Article[]
   subscriptions MediaSubscription[]
   ads           Advertisement[]
+
+  endorsements ElectionEndorsement[]
+  stateGrants  StateGrant[]
 
   @@index([status, reputation(sort: Desc)])
   @@index([ownerId])
@@ -1572,6 +1610,8 @@ model SportsClub {
   fans         ClubFan[]
   wonLeagues   SportsLeague[]      @relation("LeagueChampion")
 
+  stateGrants StateGrant[]
+
   @@index([sport, status, prestige(sort: Desc)])
   @@map("sports_clubs")
 }
@@ -1725,4 +1765,392 @@ model ClubFan {
   @@id([playerId, sport])
   @@index([clubId])
   @@map("club_fans")
+}
+
+// -----------------------------------------------------------------------------
+// Siyaset (Aşama 9)
+// -----------------------------------------------------------------------------
+
+enum PartyJoinPolicy {
+  OPEN
+  APPROVAL
+}
+
+enum PartyStatus {
+  ACTIVE
+  DISSOLVED
+}
+
+enum PartyRole {
+  CHAIR
+  BOARD
+  MEMBER
+}
+
+enum PartyMemberStatus {
+  PENDING
+  ACTIVE
+}
+
+enum Office {
+  MP
+  SPEAKER
+  PRIME_MINISTER
+  MINISTER_ECONOMY
+  MINISTER_MEDIA
+  MINISTER_SPORTS
+  MINISTER_PUBLIC_WORKS
+  GOVERNOR
+  CENTRAL_BANK_GOVERNOR
+}
+
+enum OfficeEndReason {
+  ELECTION
+  CENSURE
+  RESIGNED
+  DISMISSED
+  CABINET_FELL
+}
+
+enum ElectionKind {
+  PARLIAMENT
+  GOVERNOR
+  CENTRAL_BANK
+}
+
+enum CandidateStatus {
+  ACTIVE
+  WITHDRAWN
+  REMOVED
+}
+
+enum LawKind {
+  GENERAL
+  TAX
+  BUDGET
+  CONFIDENCE
+  CENSURE
+  SPEAKER
+}
+
+enum LawStatus {
+  VOTING
+  PASSED
+  REJECTED
+  WITHDRAWN
+  VOID
+}
+
+enum LawVoteChoice {
+  YES
+  NO
+  ABSTAIN
+}
+
+enum TenderStatus {
+  OPEN
+  AWARDED
+  CANCELLED
+}
+
+enum GrantTargetType {
+  PLAYER
+  COMPANY
+  OUTLET
+  CLUB
+}
+
+model PoliticalParty {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  name         String          @db.VarChar(40)
+  nameKey      String          @map("name_key") @db.VarChar(40)
+  abbreviation String          @db.VarChar(6)
+  color        String          @db.VarChar(7)
+  ideology     String          @default("") @db.VarChar(40)
+  charter      String          @default("") @db.VarChar(3000)
+  program      String          @default("") @db.VarChar(3000)
+  joinPolicy   PartyJoinPolicy @default(OPEN) @map("join_policy")
+  status       PartyStatus     @default(ACTIVE)
+  chairId      String          @map("chair_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  chair      PlayerProfile         @relation("PartyChair", fields: [chairId], references: [id], onDelete: Restrict)
+  members    PartyMember[]
+  accounts   Account[]
+  candidates ElectionCandidate[]
+  results    ElectionPartyResult[]
+  terms      OfficeTerm[]
+
+  votes        Vote[]
+  endorsements ElectionEndorsement[]
+
+  @@index([status, createdAt])
+  @@map("political_parties")
+}
+
+/// Bir oyuncunun tek parti kaydı vardır (üye ya da başvuru). Ayrılınca satır silinir; denetim kaydı kalır.
+model PartyMember {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  partyId   String            @map("party_id") @db.Uuid
+  playerId  String            @unique @map("player_id") @db.Uuid
+  role      PartyRole         @default(MEMBER)
+  status    PartyMemberStatus @default(ACTIVE)
+  joinedAt  DateTime?         @map("joined_at") @db.Timestamptz(3)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  party  PoliticalParty @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  player PlayerProfile  @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([partyId, status])
+  @@map("party_members")
+}
+
+/// Makam görevleri. Etkin görev: endedAt boş. Milletvekilliği dışındaki makamlar tekildir.
+model OfficeTerm {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  office        Office
+  playerId      String           @map("player_id") @db.Uuid
+  partyId       String?          @map("party_id") @db.Uuid
+  seatNo        Int?             @map("seat_no") @db.SmallInt
+  electionId    String?          @map("election_id") @db.Uuid
+  lawId         String?          @map("law_id") @db.Uuid
+  appointedById String?          @map("appointed_by_id") @db.Uuid
+  startedAt     DateTime         @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt       DateTime?        @map("ended_at") @db.Timestamptz(3)
+  endReason     OfficeEndReason? @map("end_reason")
+
+  player      PlayerProfile   @relation("TermHolder", fields: [playerId], references: [id], onDelete: Restrict)
+  party       PoliticalParty? @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  appointedBy PlayerProfile?  @relation("TermAppointer", fields: [appointedById], references: [id], onDelete: Restrict)
+  election    Election?       @relation(fields: [electionId], references: [id], onDelete: Restrict)
+  law         Law?            @relation(fields: [lawId], references: [id], onDelete: Restrict)
+
+  @@index([office, endedAt])
+  @@index([playerId, startedAt(sort: Desc)])
+  @@map("office_terms")
+}
+
+model Election {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  seasonId         String       @map("season_id") @db.Uuid
+  kind             ElectionKind
+  seats            Int?         @db.SmallInt
+  candidacyOpensAt DateTime     @map("candidacy_opens_at") @db.Timestamptz(3)
+  votingOpensAt    DateTime     @map("voting_opens_at") @db.Timestamptz(3)
+  votingClosesAt   DateTime     @map("voting_closes_at") @db.Timestamptz(3)
+  countedAt        DateTime?    @map("counted_at") @db.Timestamptz(3)
+  /// Kullanılan oy (ballot) sayısı; oy verme işlemiyle aynı işlemde artar
+  turnout          Int          @default(0)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  season       Season                @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  candidates   ElectionCandidate[]
+  ballots      ElectionBallot[]
+  votes        Vote[]
+  partyResults ElectionPartyResult[]
+  endorsements ElectionEndorsement[]
+  terms        OfficeTerm[]
+
+  @@unique([seasonId, kind])
+  @@index([votingClosesAt, countedAt])
+  @@map("elections")
+}
+
+model ElectionCandidate {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  electionId String          @map("election_id") @db.Uuid
+  playerId   String          @map("player_id") @db.Uuid
+  partyId    String?         @map("party_id") @db.Uuid
+  listRank   Int?            @map("list_rank") @db.SmallInt
+  platform   String          @default("") @db.VarChar(500)
+  status     CandidateStatus @default(ACTIVE)
+  votes      Int?
+  elected    Boolean         @default(false)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  election     Election              @relation(fields: [electionId], references: [id], onDelete: Restrict)
+  player       PlayerProfile         @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  party        PoliticalParty?       @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  votesCast    Vote[]
+  endorsements ElectionEndorsement[]
+
+  @@unique([electionId, playerId])
+  @@index([electionId, partyId, listRank])
+  @@map("election_candidates")
+}
+
+/// Oy pusulası makbuzu: kim oy kullandı (tekrarı engeller). Seçimin kendisi ayrı ve kimliksiz `votes` tablosundadır.
+model ElectionBallot {
+  electionId String   @map("election_id") @db.Uuid
+  voterId    String   @map("voter_id") @db.Uuid
+  castAt     DateTime @default(now()) @map("cast_at") @db.Timestamptz(3)
+
+  election Election      @relation(fields: [electionId], references: [id], onDelete: Restrict)
+  voter    PlayerProfile @relation(fields: [voterId], references: [id], onDelete: Restrict)
+
+  @@id([electionId, voterId])
+  @@map("election_ballots")
+}
+
+/// Gizli oy: seçmen kimliği ve zaman damgası tutulmaz; kimlik rastgele (v4) üretilir.
+model Vote {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  electionId  String  @map("election_id") @db.Uuid
+  partyId     String? @map("party_id") @db.Uuid
+  candidateId String? @map("candidate_id") @db.Uuid
+
+  election  Election           @relation(fields: [electionId], references: [id], onDelete: Restrict)
+  candidate ElectionCandidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  party     PoliticalParty?    @relation(fields: [partyId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "votes_party_id_fkey")
+
+  @@index([electionId])
+  @@map("votes")
+}
+
+model ElectionPartyResult {
+  electionId String @map("election_id") @db.Uuid
+  partyId    String @map("party_id") @db.Uuid
+  votes      Int
+  seats      Int    @db.SmallInt
+
+  election Election       @relation(fields: [electionId], references: [id], onDelete: Restrict)
+  party    PoliticalParty @relation(fields: [partyId], references: [id], onDelete: Restrict)
+
+  @@id([electionId, partyId])
+  @@map("election_party_results")
+}
+
+model ElectionEndorsement {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  electionId  String   @map("election_id") @db.Uuid
+  outletId    String   @map("outlet_id") @db.Uuid
+  partyId     String?  @map("party_id") @db.Uuid
+  candidateId String?  @map("candidate_id") @db.Uuid
+  note        String   @default("") @db.VarChar(280)
+  createdById String   @map("created_by_id") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  election  Election           @relation(fields: [electionId], references: [id], onDelete: Restrict)
+  candidate ElectionCandidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  outlet    MediaOutlet        @relation(fields: [outletId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "election_endorsements_outlet_id_fkey")
+  party     PoliticalParty?    @relation(fields: [partyId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "election_endorsements_party_id_fkey")
+
+  @@unique([electionId, outletId])
+  @@map("election_endorsements")
+}
+
+model Law {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  number       Int       @unique @default(autoincrement())
+  seasonId     String    @map("season_id") @db.Uuid
+  kind         LawKind
+  title        String    @db.VarChar(120)
+  body         String    @default("") @db.VarChar(3000)
+  payload      Json      @default("{}")
+  proposerId   String    @map("proposer_id") @db.Uuid
+  status       LawStatus @default(VOTING)
+  statusNote   String    @default("") @map("status_note") @db.VarChar(280)
+  yes          Int       @default(0)
+  no           Int       @default(0)
+  abstain      Int       @default(0)
+  votingEndsAt DateTime  @map("voting_ends_at") @db.Timestamptz(3)
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  season   Season        @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  proposer PlayerProfile @relation(fields: [proposerId], references: [id], onDelete: Restrict)
+  votes    LawVote[]
+  terms    OfficeTerm[]
+
+  @@index([status, votingEndsAt])
+  @@map("laws")
+}
+
+/// Meclis oyları açıktır (kim ne oy verdi herkese görünür)
+model LawVote {
+  lawId    String        @map("law_id") @db.Uuid
+  playerId String        @map("player_id") @db.Uuid
+  choice   LawVoteChoice
+  castAt   DateTime      @default(now()) @map("cast_at") @db.Timestamptz(3)
+
+  law    Law           @relation(fields: [lawId], references: [id], onDelete: Restrict)
+  player PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Restrict)
+
+  @@id([lawId, playerId])
+  @@map("law_votes")
+}
+
+/// Kamu ödemesi (bakanlık/valilik bütçesinden). Hedef kimliği türüne göre ilgili tabloya yabancı anahtarla bağlıdır.
+model StateGrant {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  holder          Office
+  byId            String          @map("by_id") @db.Uuid
+  targetType      GrantTargetType @map("target_type")
+  targetPlayerId  String?         @map("target_player_id") @db.Uuid
+  targetCompanyId String?         @map("target_company_id") @db.Uuid
+  targetOutletId  String?         @map("target_outlet_id") @db.Uuid
+  targetClubId    String?         @map("target_club_id") @db.Uuid
+  amount          BigInt
+  purpose         String          @db.VarChar(140)
+  ledgerTxId      String          @unique @map("ledger_tx_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  by            PlayerProfile     @relation("GrantBy", fields: [byId], references: [id], onDelete: Restrict)
+  targetPlayer  PlayerProfile?    @relation("GrantPlayer", fields: [targetPlayerId], references: [id], onDelete: Restrict)
+  targetCompany Company?          @relation(fields: [targetCompanyId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "state_grants_company_fkey")
+  targetOutlet  MediaOutlet?      @relation(fields: [targetOutletId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "state_grants_outlet_fkey")
+  targetClub    SportsClub?       @relation(fields: [targetClubId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "state_grants_club_fkey")
+  ledgerTx      LedgerTransaction @relation(fields: [ledgerTxId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "state_grants_ledger_fkey")
+
+  @@index([createdAt(sort: Desc)])
+  @@map("state_grants")
+}
+
+model Tender {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  title           String       @db.VarChar(120)
+  description     String       @default("") @db.VarChar(1000)
+  maxPrice        BigInt       @map("max_price")
+  closesAt        DateTime     @map("closes_at") @db.Timestamptz(3)
+  status          TenderStatus @default(OPEN)
+  createdById     String       @map("created_by_id") @db.Uuid
+  winnerCompanyId String?      @map("winner_company_id") @db.Uuid
+  winningPrice    BigInt?      @map("winning_price")
+  decidedAt       DateTime?    @map("decided_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  createdBy PlayerProfile @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  winner    Company?      @relation(fields: [winnerCompanyId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "tenders_winner_fkey")
+  bids      TenderBid[]
+
+  @@index([status, closesAt])
+  @@map("tenders")
+}
+
+model TenderBid {
+  tenderId   String   @map("tender_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  price      BigInt
+  placedById String   @map("placed_by_id") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tender  Tender  @relation(fields: [tenderId], references: [id], onDelete: Restrict)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "tender_bids_company_fkey")
+
+  @@id([tenderId, companyId])
+  @@map("tender_bids")
+}
+
+model OfficeReport {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  office    Office
+  authorId  String   @map("author_id") @db.Uuid
+  title     String   @db.VarChar(120)
+  body      String   @db.VarChar(3000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  author PlayerProfile @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("office_reports")
 }

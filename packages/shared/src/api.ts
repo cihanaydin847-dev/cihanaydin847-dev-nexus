@@ -40,7 +40,9 @@ export interface PlayerProfileDto {
   /** Etkin iş sözleşmesindeki pozisyon */
   jobTitle: string | null
   dynasty: { id: string; name: string; emblem: number; role: string; roleName: string } | null
-  party: { id: string; name: string } | null
+  party: { id: string; name: string; abbreviation: string; color: string; role: 'CHAIR' | 'BOARD' | 'MEMBER' } | null
+  /** Makam geçmişi (görevdekiler önce) */
+  offices: Array<{ office: string; name: string; startedAt: string; endedAt: string | null; endReason: string | null; party: string | null }>
   /** Yönettiği ya da ortağı olduğu etkin şirketler (hisse oranı herkese açıktır) */
   companies: Array<{ id: string; name: string; sector: string; role: 'CEO' | 'MANAGER' | null; percent: string | null }>
   lastSeenAt: string
@@ -104,6 +106,7 @@ export interface WorldStatsDto {
   /** Etkin yayın kuruluşu ve spor kulübü sayısı */
   outlets: number
   clubs: number
+  parties: number
   onlineNow: number | null
 }
 

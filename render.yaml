@@ -1,0 +1,41 @@
+# Render Blueprint — HANEDAN ONLINE sunucusu (API + PostgreSQL + Redis)
+# Render panelinde: New > Blueprint > bu depoyu seçin. Gizli anahtarlar burada yazılmaz;
+# JWT_ACCESS_SECRET Render tarafından rastgele üretilir.
+services:
+  - type: web
+    name: hanedan-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hanedan-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: hanedan-redis
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://novasehir-rp.netlify.app
+      - key: TRUST_PROXY
+        value: "1"
+  - type: keyvalue
+    name: hanedan-redis
+    plan: free
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+databases:
+  - name: hanedan-db
+    plan: free
+    databaseName: hanedan
+    user: hanedan
+    ipAllowList: []

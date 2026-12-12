@@ -1,8 +1,7 @@
 import { router } from 'expo-router'
 import { View } from 'react-native'
-import { ROADMAP, formatAkce, formatRate, type BankOverviewDto } from '@hanedan/shared'
+import { formatAkce, formatRate, type BankOverviewDto } from '@hanedan/shared'
 import { NavRow } from '@/components/Dynasty'
-import { Roadmap } from '@/components/Roadmap'
 import { StatementList, useStatement } from '@/components/Statement'
 import { Button, Card, Divider, ErrorState, Icon, Loading, Screen, SectionHeader, T } from '@/components/ui'
 import { useApi, useRefreshOnFocus } from '@/lib/useApi'
@@ -91,12 +90,10 @@ export default function Economy() {
       <SectionHeader title="Hesap hareketleri" action="Tümü" onAction={() => router.push('/hesap-dokumu')} />
       <StatementList st={st} />
 
-      <SectionHeader title="Gelecek özellikler" />
-      <Roadmap
-        items={[
-          { icon: 'bank-outline', title: 'Merkez Bankası ve vergi politikası', text: 'Seçilmiş başkan ve hükümetin faiz/vergi kararları.', phase: ROADMAP.politics! },
-        ]}
-      />
+      <SectionHeader title="Devlet ekonomisi" />
+      <Card>
+        <NavRow icon="bank-outline" title="Vergiler, bütçe ve Merkez Bankası" text="Vergi oranları Meclis kanunuyla, faiz tavanı seçilmiş Merkez Bankası Başkanınca belirlenir" onPress={() => router.push('/hukumet')} testID="nav-government-eco" />
+      </Card>
     </Screen>
   )
 }

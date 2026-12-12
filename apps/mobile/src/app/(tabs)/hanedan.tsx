@@ -191,7 +191,7 @@ export default function DynastyHub() {
       <Roadmap
         items={[
           { icon: 'handshake-outline', title: 'İttifaklar ve diplomasi', text: 'Anlaşmalar tarafların onayıyla yapılır ve kayda geçer.', phase: ROADMAP.diplomacy! },
-          { icon: 'gavel', title: 'Hanedan kararları', text: 'Üyelerin oylamasıyla alınan kararlar.', phase: ROADMAP.politics! },
+          { icon: 'gavel', title: 'Hanedan kararları', text: 'Üyelerin oylamasıyla alınan kararlar.', phase: ROADMAP.diplomacy! },
         ]}
       />
 

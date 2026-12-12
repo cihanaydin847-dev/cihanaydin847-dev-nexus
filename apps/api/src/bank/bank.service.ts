@@ -312,7 +312,7 @@ export class BankService {
   }
 
   async economyOverview(): Promise<EconomyOverviewDto> {
-    const [byOwner, flows, loans, citizens, tax, health, treasury, activeCompanies] = await Promise.all([
+    const [byOwner, flows, loans, citizens, tax, health, treasury, activeCompanies, budgetSum] = await Promise.all([
       this.prisma.$queryRaw<Array<{ owner_type: string; total: bigint }>>`SELECT owner_type::text, coalesce(sum(balance), 0)::bigint AS total FROM accounts WHERE owner_type <> 'SYSTEM' GROUP BY owner_type`,
       this.prisma.$queryRaw<Array<{ tax: bigint; transfers: bigint; salaries: bigint }>>`
         SELECT
@@ -332,16 +332,21 @@ export class BankService {
       this.ledger.health(),
       this.prisma.account.findUniqueOrThrow({ where: { systemCode: 'STATE_TREASURY' }, select: { balance: true } }),
       this.prisma.company.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.account.aggregate({ where: { systemCode: { startsWith: 'BUDGET_' } }, _sum: { balance: true } }),
     ])
     const owner = (t: string) => byOwner.find((r) => r.owner_type === t)?.total ?? 0n
     const f = flows[0]!
     const l = loans[0]!
-    const moneySupply = byOwner.reduce((s, r) => s + r.total, 0n) + treasury.balance
+    const budgets = budgetSum._sum.balance ?? 0n
+    // Devlet bütçeleri de dolaşımdaki paradır (hazineden aktarılır, hibe/ihaleyle oyunculara geçer)
+    const moneySupply = byOwner.reduce((s, r) => s + r.total, 0n) + treasury.balance + budgets
     return {
       moneySupply: moneySupply.toString(),
       playerMoney: owner('PLAYER').toString(),
       dynastyMoney: owner('DYNASTY').toString(),
       companyMoney: owner('COMPANY').toString(),
+      partyMoney: owner('PARTY').toString(),
+      stateBudgets: budgets.toString(),
       activeCompanies,
       stateTreasury: treasury.balance.toString(),
       taxCollected24h: f.tax.toString(),

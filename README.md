@@ -3,7 +3,7 @@
 Gerçek zamanlı, kalıcı, tek dünyalı çevrimiçi hanedan / ekonomi / siyaset simülasyonu (iOS + Android).
 NPC yoktur; her sezon 30 gün sürer ve herkes eşit vatandaş olarak başlar.
 
-> Durum: **Aşama 1–8 tamamlandı** (altyapı, kayıt/giriş, vatandaşlık, profil, ana sayfa, hanedan sistemi, kariyer ve maaş sistemi, banka/transfer/vergi/kredi, şirketler/hisse piyasası/ticari sözleşmeler, gerçek zamanlı sohbet/bildirim/çevrimiçi durumu, medya kuruluşları/haber/moderasyon, spor kulüpleri/transfer/lig).
+> Durum: **Aşama 1–9 tamamlandı** (altyapı, kayıt/giriş, vatandaşlık, profil, ana sayfa, hanedan sistemi, kariyer ve maaş sistemi, banka/transfer/vergi/kredi, şirketler/hisse piyasası/ticari sözleşmeler, gerçek zamanlı sohbet/bildirim/çevrimiçi durumu, medya kuruluşları/haber/moderasyon, spor kulüpleri/transfer/lig, siyasi partiler/seçimler/meclis/kanunlar/hükümet/bütçe/Merkez Bankası).
 > Sonraki aşamaların özellikleri uygulamada **"Aşama N ile açılacak"** diye açıkça işaretlidir; çalışıyormuş gibi gösterilmez.
 
 ## Depo yapısı
