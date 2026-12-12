@@ -67,6 +67,8 @@ export default function CompanyScreen() {
           {insider ? (
             <>
               <Divider />
+              <NavRow icon="forum-outline" title="Şirket sohbeti" text="Yöneticiler, ortaklar ve çalışanlar" onPress={() => router.push(`/sohbet/company:${c.id}`)} testID="nav-company-chat" />
+              <Divider />
               <NavRow icon="gavel" title="Ortaklar kurulu" text="Genel müdür, kâr payı ve tasfiye oylamaları" onPress={() => router.push(`/sirket-kararlar/${c.id}`)} testID="nav-company-proposals" />
               <Divider />
               <NavRow icon="finance" title="Kasa ve gelir-gider" text="Sermaye koy, rapor ve hesap dökümü" onPress={() => router.push(`/sirket-rapor/${c.id}`)} testID="nav-company-report" />

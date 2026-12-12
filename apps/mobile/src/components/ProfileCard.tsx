@@ -10,7 +10,7 @@ import { colors, space } from '@/theme'
 
 /** Vatandaş kimliği ve güç değerleri (kendi profili ve başkalarının profili için ortak). */
 export function ProfileCard({ p, email }: { p: PlayerProfileDto; email?: string }) {
-  const online = Date.now() - new Date(p.lastSeenAt).getTime() < 5 * 60_000
+  const online = p.online
   return (
     <>
       <Card gold testID="profile-card">
@@ -22,7 +22,7 @@ export function ProfileCard({ p, email }: { p: PlayerProfileDto; email?: string 
             </T>
             <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
               <Badge text="Vatandaş" />
-              <Badge text={online ? 'Aktif' : `Son görülme ${formatRelative(p.lastSeenAt)}`} tone={online ? 'success' : 'muted'} />
+              <Badge text={online ? 'Çevrimiçi' : `Son görülme ${formatRelative(p.lastSeenAt)}`} tone={online ? 'success' : 'muted'} />
             </View>
           </View>
         </View>

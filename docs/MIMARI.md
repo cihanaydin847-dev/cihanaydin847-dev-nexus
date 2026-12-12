@@ -158,6 +158,33 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
   kalanlar zamanlayıcıyla (Redis kilidi) ödenir. Ödenemezse bir sonraki gün yeniden denenir; 2 kaçırmada sözleşme ihlal
   edilir ve ödeyenin itibarı 10 düşer. Tamamlanınca iki tarafa +2 itibar. Ödeyen tek taraflı çıkamaz; alacaklı sonlandırabilir.
 
+## Gerçek zamanlı sistem (Aşama 7)
+
+- **Socket.IO** API ile aynı sunucuda (`/socket.io`, yalnızca WebSocket). Bağlantı ara katmanı erişim token'ını, açık
+  oturumu, hesap durumunu ve vatandaşlığı denetler; IP başına dakikada 30 bağlantı denemesi sınırı (Redis).
+  İstemciden gelen tek olay `sync`'tir; bütün durum değişiklikleri REST ile yapılır.
+- **Yalnızca COMMIT sonrası yayın:** tetikleyiciler (`notifications`, `chat_messages`, `history_events`, oyuncu
+  hesaplarına düşen `ledger_entries`, `dynasty_members`, `share_trades`, `sessions`, `users`) `pg_notify('hanedan_rt')`
+  çağırır. Postgres bildirimi yalnızca işlem başarıyla bitince iletir; geri alınan işlem olay yaymaz (testle doğrulandı).
+  Yük yalnızca kimlik taşır; her API sunucusu kendi `LISTEN` bağlantısıyla dinler, ayrıntıyı veritabanından okur ve
+  yalnızca kendine bağlı soketlere gönderir (çok sunucuda tekrar ya da kayıp olmaz).
+- **Odalar:** `u:<kullanıcı>`, `s:<oturum>`, `world`. Hanedan/şirket/özel mesajlar her yayında güncel üyelik
+  sorgulanarak kişisel odalara gönderilir; üyelikten çıkan biri mesaj almaz, oda bayatlaması olmaz.
+- **Olaylar:** `notification:new`, `chat:new_message`, `chat:message_hidden`, `world:event`, `economy:transaction`,
+  `dynasty:member_joined/left`, `company:share_changed`, `player:online/offline`, `season:phase_changed`, `session:revoked`.
+  Seçim, makam, medya ve diplomasi olayları ilgili aşamalarla eklenecek.
+- **Kaçırılanlar:** bildirimler kalıcıdır; yeniden bağlanan istemci `sync` ile son bildirim kimliğinden sonrasını,
+  okunmamış sayılarını ve çevrimiçi sayısını alır. Açık sohbet ekranı `?after=<son mesaj>` ile eksik mesajları çeker.
+- **Oturum güvenliği:** çıkış/oturum iptali ya da hesap askıya alma anında ilgili soketler `session:revoked` alıp kesilir.
+- **Çevrimiçi durumu (Redis):** oyuncu başına soket kümesi + son geçerlilik zamanı (60 sn, 20 sn'de bir yenilenir);
+  çöken sunucunun kayıtları süpürücüyle temizlenir. Profil `online` alanı ve dünya istatistiği gerçek bağlantıdan gelir.
+- **Sohbet:** genel, hanedan (üyeler), şirket (yöneticiler, ortaklar, çalışanlar), özel mesaj. Mesajlar kalıcı
+  (`chat_messages`), en fazla 500 karakter, oyuncu başına 10 sn'de 5 mesaj, istemci kimliğiyle (clientId) tekrar
+  gönderimde tek kayıt. Okunmamış sayacı (`chat_read_states`). Kendi mesajını silme (herkese "silindi" görünür).
+- **Engelleme ve şikâyet:** engelleme iki yönlü özel mesajı yasaklar; engellenenin mesajları geçmişte sunucuda süzülür,
+  genel sohbette canlı gelenler istemcide gizlenir. Şikâyetler (`content_reports`) kaydedilir; 3 farklı oyuncu şikâyet
+  edince mesaj otomatik gizlenir. İnceleme ve itiraz yönetici panelinde (Aşama 12). Parti sohbetleri Aşama 9'da.
+
 ## Sezon
 
 - Açılışta etkin sezon yoksa 1. sezon oluşturulur (danışma kilidi; kısmi benzersiz indeks ile tek etkin sezon).
@@ -175,6 +202,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
 | `20261212140000_careers` | İş ilanı, başvuru, sözleşme, sözleşme olayı, işveren değerlendirmesi tabloları; `SALARY` işlem türü; işveren biçimi, maaş aralığı, kendini işe alamama kısıtları; tek etkin sözleşme ve tek açık başvuru indeksleri |
 | `20261212180000_banking` | `SAVINGS` hesap türü; birikim/kredi defter işlem türleri; `tax_policies` (tek satır, oran kısıtları); Devlet Hazinesi sistem hesabı; kredi talebi/teklifi/kredi/kredi olayı tabloları; tek açık talep, tek bekleyen teklif, kendine kredi verememe, tutar ve kapanış biçimi kısıtları |
 | `20261212220000_companies` | Şirket, yetkili, hisse, ortaklar kurulu önerisi/oy, hisse emri/işlemi, ürün, satış, ticari sözleşme/olay tabloları; şirket hesabı; yeni defter işlem türleri; işveren türü `COMPANY`; hisse toplamı ertelenmiş tetikleyicisi, tek genel müdür, tek açık öneri, ad benzersizliği, tutar/biçim kısıtları |
+| `20261213090000_realtime` | Özel mesaj dizisi, sohbet mesajı, okuma durumu, engelleme, içerik şikâyeti tabloları; kanal anahtarı/gizleme/kendini engelleme kısıtları; `pg_notify` yayın tetikleyicileri (bildirim, sohbet, gündem, defter, hanedan üyeliği, hisse işlemi, oturum iptali, hesap durumu) |
 
 Uygulanmış göç dosyaları değiştirilmez; düzeltmeler yeni göçle yapılır.
 
@@ -185,10 +213,11 @@ profil var → 5 sekme (Ana Sayfa, Hanedan, Dünya, Ekonomi, Profil) + bildiriml
 profil düzenleme, oyuncu profili, hanedan kurma, hanedanlar, hanedan sayfası, üyeler, kasa, davet/başvurular,
 yönetmelik/ayarlar, hanedan tarihi, kariyer, iş ilanları, ilan ayrıntısı, işveren paneli, ilan açma, ilan yönetimi, para gönder, birikim, işlem ayrıntısı/iade, krediler, kredi talepleri, kredi teklifi,
 kredi ayrıntısı, borçlar, ekonomi göstergeleri, şirketler, şirket kurma, şirket sayfası, şirket yönetimi, ortaklar kurulu,
-kasa ve rapor, hisse piyasası, hisse ayrıntısı, ticari sözleşmeler, sözleşme teklifi, sözleşme ayrıntısı.
+kasa ve rapor, hisse piyasası, hisse ayrıntısı, ticari sözleşmeler, sözleşme teklifi, sözleşme ayrıntısı, sohbetler,
+sohbet (genel/hanedan/şirket/özel), engellenen oyuncular. Kök düzeyde canlı bağlantı sağlayıcısı: bildirim kartı ve bağlantı koptu uyarısı.
 
 ## Bilinçli olarak sonraki aşamalara bırakılanlar
 
-Gerçek zamanlı Socket.IO (7), medya/spor (8), siyaset/seçim, devlet ihaleleri, vergi oranlarını değiştirme, Merkez Bankası (9), adalet/diplomasi (10), sezon geçişi (11), yönetici paneli (12).
+Medya/spor (8), siyaset/seçim, parti sohbetleri, devlet ihaleleri, vergi oranlarını değiştirme, Merkez Bankası (9), adalet/diplomasi (10), sezon geçişi (11), yönetici paneli (12).
 Hanedanların doğrudan şirket sahibi olması henüz yoktur (hisseleri yalnızca oyuncular tutar); hangi aşamada ekleneceği belirlenmedi.
 Uygulamada bu bölümler gerçek veri gösterir ya da hangi aşamada açılacaklarını yazar; işlevsiz buton yoktur.

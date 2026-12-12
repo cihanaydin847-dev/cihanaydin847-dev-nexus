@@ -139,6 +139,14 @@ model PlayerProfile {
   tradeContractsPayee TradeContract[]      @relation("TradePayeePlayer")
   tradeContractsMade  TradeContract[]      @relation("TradeCreator")
 
+  chatMessages     ChatMessage[]
+  directThreadsA   DirectThread[]   @relation("ThreadA")
+  directThreadsB   DirectThread[]   @relation("ThreadB")
+  chatReadStates   ChatReadState[]
+  blocksMade       PlayerBlock[]    @relation("BlockBlocker")
+  blocksReceived   PlayerBlock[]    @relation("BlockBlocked")
+  reportsMade      ContentReport[]
+
   @@index([lastSeenAt(sort: Desc)])
   @@map("player_profiles")
 }
@@ -1120,4 +1128,110 @@ model TradeContractEvent {
 
   @@index([contractId, id(sort: Desc)])
   @@map("trade_contract_events")
+}
+
+// ----------------------------------------------------------------------------
+// Aşama 7: Gerçek zamanlı iletişim
+// ----------------------------------------------------------------------------
+
+enum ChatKind {
+  GLOBAL
+  DYNASTY
+  COMPANY
+  DIRECT
+}
+
+enum ReportReason {
+  SPAM
+  ABUSE
+  PERSONAL_DATA
+  ILLEGAL
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+/// İki oyuncu arasındaki özel mesaj dizisi (aId < bId)
+model DirectThread {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  aId           String    @map("a_id") @db.Uuid
+  bId           String    @map("b_id") @db.Uuid
+  lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  a PlayerProfile @relation("ThreadA", fields: [aId], references: [id], onDelete: Restrict)
+  b PlayerProfile @relation("ThreadB", fields: [bId], references: [id], onDelete: Restrict)
+
+  @@unique([aId, bId])
+  @@index([bId])
+  @@map("direct_threads")
+}
+
+/// Sohbet mesajı. Kanal anahtarı: global · dynasty:<id> · company:<id> · dm:<diziId>
+model ChatMessage {
+  id           BigInt    @id @default(autoincrement())
+  kind         ChatKind
+  channelKey   String    @map("channel_key") @db.VarChar(60)
+  senderId     String    @map("sender_id") @db.Uuid
+  body         String    @db.VarChar(500)
+  clientId     String    @map("client_id") @db.VarChar(64)
+  /// DELETED: gönderen sildi · REPORTED: şikâyet eşiği aşıldı
+  hiddenReason String?   @map("hidden_reason") @db.VarChar(12)
+  hiddenAt     DateTime? @map("hidden_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sender  PlayerProfile   @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  reports ContentReport[]
+
+  @@unique([senderId, clientId])
+  @@index([channelKey, id(sort: Desc)])
+  @@map("chat_messages")
+}
+
+/// Oyuncunun bir kanalda okuduğu son mesaj
+model ChatReadState {
+  playerId   String   @map("player_id") @db.Uuid
+  channelKey String   @map("channel_key") @db.VarChar(60)
+  lastReadId BigInt   @map("last_read_id")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  player PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, channelKey])
+  @@map("chat_read_states")
+}
+
+model PlayerBlock {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  blocker PlayerProfile @relation("BlockBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked PlayerProfile @relation("BlockBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("player_blocks")
+}
+
+/// İçerik şikâyeti. İnceleme ve itiraz yönetici panelinde (Aşama 12).
+model ContentReport {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  reporterId String       @map("reporter_id") @db.Uuid
+  messageId  BigInt       @map("message_id")
+  reason     ReportReason
+  note       String       @default("") @db.VarChar(280)
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reporter PlayerProfile @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  message  ChatMessage   @relation(fields: [messageId], references: [id], onDelete: Restrict)
+
+  @@unique([reporterId, messageId])
+  @@index([status, createdAt])
+  @@map("content_reports")
 }

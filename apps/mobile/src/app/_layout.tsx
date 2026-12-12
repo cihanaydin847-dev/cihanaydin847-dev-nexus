@@ -8,6 +8,7 @@ import { useEffect } from 'react'
 import { View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { SessionProvider, useSession } from '@/lib/session'
+import { RealtimeProvider } from '@/lib/realtime'
 import { colors, fonts } from '@/theme'
 
 void SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -84,6 +85,9 @@ function RootNavigator() {
         <Stack.Screen name="sozlesmeler" options={{ title: 'Ticari sözleşmeler' }} />
         <Stack.Screen name="sozlesme-yeni" options={{ title: 'Sözleşme teklif et' }} />
         <Stack.Screen name="sozlesme/[id]" options={{ title: 'Sözleşme' }} />
+        <Stack.Screen name="sohbetler" options={{ title: 'Sohbetler' }} />
+        <Stack.Screen name="sohbet/[key]" options={{ title: 'Sohbet' }} />
+        <Stack.Screen name="engellenenler" options={{ title: 'Engellenen oyuncular' }} />
       </Stack.Protected>
     </Stack>
   )
@@ -104,7 +108,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SessionProvider>
         <StatusBar style="light" />
-        <RootNavigator />
+        <RealtimeProvider>
+          <RootNavigator />
+        </RealtimeProvider>
       </SessionProvider>
     </SafeAreaProvider>
   )

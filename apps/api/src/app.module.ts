@@ -18,6 +18,8 @@ import { DynastiesModule } from './dynasties/dynasties.module.js'
 import { CareersModule } from './careers/careers.module.js'
 import { BankModule } from './bank/bank.module.js'
 import { CompaniesModule } from './companies/companies.module.js'
+import { ChatModule } from './chat/chat.module.js'
+import { RealtimeModule } from './realtime/realtime.module.js'
 
 @Module({
   imports: [
@@ -41,6 +43,8 @@ import { CompaniesModule } from './companies/companies.module.js'
     CareersModule,
     BankModule,
     CompaniesModule,
+    ChatModule,
+    RealtimeModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

@@ -7,10 +7,26 @@ import { NotificationRow, TaskRow, TransactionRow, WorldEventRow } from '@/compo
 import { SeasonCard } from '@/components/SeasonCard'
 import { Card, Divider, EmptyState, ErrorState, Icon, Loading, PhaseBadge, Screen, SectionHeader, T } from '@/components/ui'
 import { useApi } from '@/lib/useApi'
+import { useRealtime, useRealtimeEvent } from '@/lib/realtime'
 import { colors, fonts, radius, space } from '@/theme'
 
 export default function Home() {
   const { data, error, loading, refreshing, reload } = useApi<HomeDto>('/home')
+  const rt = useRealtime()
+  const unread = rt.status === 'online' ? rt.unread : (data?.unreadNotifications ?? 0)
+
+  // Canlı olaylar: bakiye, bildirim, dünya gündemi değişince ana sayfa sunucudan tazelenir (art arda gelenler birleştirilir)
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const soon = () => {
+    if (pending.current) return
+    pending.current = setTimeout(() => {
+      pending.current = null
+      void reloadRef.current()
+    }, 400)
+  }
+  useRealtimeEvent('economy:transaction', soon)
+  useRealtimeEvent('notification:new', soon)
+  useRealtimeEvent('world:event', soon)
 
   // Ekrana her dönüşte (ör. profil düzenledikten sonra) verileri tazele
   // Sekmeye geri dönüldüğünde sunucudan tazele (ilk yükleme sürerken tekrar istek atma)
@@ -42,12 +58,12 @@ export default function Home() {
           </T>
           <T variant="caption" numberOfLines={1}>Vatandaş No. {profile.citizenNo} · {profile.dynasty ? `${profile.dynasty.name} · ${profile.dynasty.roleName}` : 'Hanedansız'}</T>
         </View>
-        <Pressable onPress={() => router.push('/bildirimler')} style={s.bell} accessibilityRole="button" accessibilityLabel={`Bildirimler, ${data.unreadNotifications} okunmamış`} testID="bell">
+        <Pressable onPress={() => router.push('/bildirimler')} style={s.bell} accessibilityRole="button" accessibilityLabel={`Bildirimler, ${unread} okunmamış`} testID="bell">
           <Icon name="bell-outline" size={22} color={colors.text} />
-          {data.unreadNotifications > 0 ? (
+          {unread > 0 ? (
             <View style={s.badge}>
               <T variant="caption" style={s.badgeText} testID="unread-count">
-                {data.unreadNotifications > 9 ? '9+' : String(data.unreadNotifications)}
+                {unread > 9 ? '9+' : String(unread)}
               </T>
             </View>
           ) : null}

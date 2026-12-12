@@ -5,6 +5,7 @@ import { RedisService } from './redis.service.js'
 import { AuditService } from './audit.service.js'
 import { SystemEventsService } from './system-events.service.js'
 import { RedisThrottlerStorage } from './throttler-redis.storage.js'
+import { PresenceService } from './presence.service.js'
 
 @Global()
 @Module({
@@ -15,7 +16,8 @@ import { RedisThrottlerStorage } from './throttler-redis.storage.js'
     AuditService,
     SystemEventsService,
     RedisThrottlerStorage,
+    PresenceService,
   ],
-  exports: [ENV, PrismaService, RedisService, AuditService, SystemEventsService, RedisThrottlerStorage],
+  exports: [ENV, PrismaService, RedisService, AuditService, SystemEventsService, RedisThrottlerStorage, PresenceService],
 })
 export class CoreModule {}

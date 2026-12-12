@@ -3,6 +3,8 @@ import { ConsoleLogger } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import helmet from 'helmet'
+import { IoAdapter } from '@nestjs/platform-socket.io'
+import type { ServerOptions } from 'socket.io'
 import { AppModule } from './app.module.js'
 import { loadEnv } from './config/env.js'
 import { requestContext } from './common/request-context.middleware.js'
@@ -31,6 +33,27 @@ export async function createApp() {
     exposedHeaders: ['X-Request-Id', 'Retry-After'],
     maxAge: 600,
   })
+  app.useWebSocketAdapter(new AppIoAdapter(app, origins))
   app.enableShutdownHooks()
   return app
+}
+
+/** Socket.IO sunucusu: HTTP ile aynı köken (CORS) kuralları */
+class AppIoAdapter extends IoAdapter {
+  constructor(
+    app: NestExpressApplication,
+    private readonly origins: string[],
+  ) {
+    super(app)
+  }
+
+  override createIOServer(port: number, options?: Partial<ServerOptions>) {
+    return super.createIOServer(port, {
+      ...options,
+      path: options?.path ?? '/socket.io',
+      cors: { origin: (origin: string | undefined, cb: (e: Error | null, ok?: boolean) => void) => cb(null, !origin || this.origins.includes(origin)) },
+      pingInterval: 25_000,
+      pingTimeout: 20_000,
+    } as ServerOptions)
+  }
 }

@@ -65,4 +65,4 @@ export const ROADMAP: Record<string, number> = {
   seasons: 11,
   admin: 12,
 }
-export const CURRENT_PHASE = 6
+export const CURRENT_PHASE = 7

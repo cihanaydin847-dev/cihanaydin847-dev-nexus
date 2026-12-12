@@ -43,6 +43,8 @@ export interface PlayerProfileDto {
   /** Yönettiği ya da ortağı olduğu etkin şirketler (hisse oranı herkese açıktır) */
   companies: Array<{ id: string; name: string; sector: string; role: 'CEO' | 'MANAGER' | null; percent: string | null }>
   lastSeenAt: string
+  /** Şu anda bağlı mı (Socket.IO bağlantısı) */
+  online: boolean
 }
 
 export interface MeDto {

@@ -96,6 +96,8 @@ export default function DynastyHub() {
           </Card>
 
           <Card>
+            <NavRow icon="forum-outline" title="Hanedan sohbeti" text="Yalnızca üyelerin gördüğü canlı sohbet" onPress={() => router.push(`/sohbet/dynasty:${dynasty.id}`)} testID="nav-dynasty-chat" />
+            <Divider />
             <NavRow icon="account-group-outline" title="Üyeler ve hiyerarşi" text={`${dynasty.memberCount} üye · görev atama, çıkarma, reislik devri`} onPress={() => router.push('/hanedan-uyeler')} testID="nav-members" />
             <Divider />
             <NavRow icon="safe" title="Hanedan kasası" text="Bağış, üyelere ödeme, kasa dökümü" onPress={() => router.push('/hanedan-kasa')} testID="nav-treasury" />
@@ -188,7 +190,6 @@ export default function DynastyHub() {
       <SectionHeader title="Gelecek özellikler" />
       <Roadmap
         items={[
-          { icon: 'forum-outline', title: 'Hanedan içi mesajlaşma', text: 'Gerçek zamanlı hanedan sohbeti.', phase: ROADMAP.realtime! },
           { icon: 'handshake-outline', title: 'İttifaklar ve diplomasi', text: 'Anlaşmalar tarafların onayıyla yapılır ve kayda geçer.', phase: ROADMAP.diplomacy! },
           { icon: 'gavel', title: 'Hanedan kararları', text: 'Üyelerin oylamasıyla alınan kararlar.', phase: ROADMAP.politics! },
         ]}

@@ -1,11 +1,14 @@
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { ROADMAP, type WorldEventDto, type WorldStatsDto } from '@hanedan/shared'
 import { WorldEventRow } from '@/components/Lists'
+import { NavRow } from '@/components/Dynasty'
 import { Roadmap } from '@/components/Roadmap'
 import { Button, Card, Divider, EmptyState, ErrorState, Loading, Screen, SectionHeader, T } from '@/components/ui'
 import { api, errorMessage } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import { useRealtime, useRealtimeEvent } from '@/lib/realtime'
 import { colors, space } from '@/theme'
 
 const PAGE = 20
@@ -17,6 +20,12 @@ export default function World() {
   const [end, setEnd] = useState(false)
   const [busy, setBusy] = useState(false)
   const [moreError, setMoreError] = useState<string | null>(null)
+  const rt = useRealtime()
+  // Yeni olay canlı olarak gündemin başına eklenir
+  useRealtimeEvent('world:event', (p) => {
+    agenda.setData((d) => (d && !d.some((x) => x.id === p.event.id) ? [p.event, ...d] : d))
+  })
+  const online = rt.status === 'online' && rt.online != null ? rt.online : stats.data?.onlineNow
 
   const all = [...(agenda.data ?? []), ...more]
   const reload = async () => {
@@ -50,7 +59,7 @@ export default function World() {
           <View style={{ flexDirection: 'row' }}>
             {[
               ['Vatandaş', stats.data.citizens],
-              ['Son 5 dk aktif', stats.data.onlineNow ?? 0],
+              ['Çevrimiçi', online ?? '—'],
               ['Hanedan', stats.data.dynasties],
               ['Şirket', stats.data.companies],
             ].map(([l, v]) => (
@@ -69,8 +78,25 @@ export default function World() {
         ) : (
           <Loading />
         )}
-        <T variant="caption">“Son 5 dk aktif”, son beş dakikada uygulamayı kullanan vatandaşlardır. Anlık çevrimiçi durumu Aşama {ROADMAP.realtime} ile gelecek.</T>
+        <T variant="caption" testID="world-online-note">
+          {rt.status === 'online' ? 'Çevrimiçi sayısı ve gündem canlı güncellenir.' : 'Canlı bağlantı yok; sayılar son yenilemedeki değerlerdir.'}
+        </T>
       </Card>
+
+      <SectionHeader title="Sohbet" />
+      <Card testID="chat-card">
+        <NavRow icon="earth" title="Genel sohbet" text="Bütün vatandaşlarla konuş" onPress={() => router.push('/sohbet/global')} testID="nav-global-chat" />
+        <Divider />
+        <NavRow
+          icon="forum-outline"
+          title="Sohbetler ve özel mesajlar"
+          text="Hanedan, şirket ve özel mesajlaşma"
+          badge={rt.dmUnread || undefined}
+          onPress={() => router.push('/sohbetler')}
+          testID="nav-chats"
+        />
+      </Card>
+      <T variant="caption">Siyasi parti sohbetleri partilerle birlikte Aşama {ROADMAP.politics} ile açılacak.</T>
 
       <SectionHeader title="Dünya gündemi" />
       <Card testID="world-agenda">

@@ -13,6 +13,7 @@ import {
   type PlayerProfileDto,
   type UpdateProfileInput,
 } from '@hanedan/shared'
+import { PresenceService } from '../core/presence.service.js'
 import { PrismaService } from '../core/prisma.service.js'
 import { AuditService } from '../core/audit.service.js'
 import { Errors } from '../common/app-exception.js'
@@ -31,7 +32,7 @@ export type DynastyBrief = PlayerProfileDto['dynasty']
 export type JobBrief = { occupation: string; employer: string; jobTitle: string } | null
 export type CompanyBriefs = PlayerProfileDto['companies']
 
-export function toProfileDto(p: PlayerProfile, dynasty: DynastyBrief = null, job: JobBrief = null, companies: CompanyBriefs = []): PlayerProfileDto {
+export function toProfileDto(p: PlayerProfile, dynasty: DynastyBrief = null, job: JobBrief = null, companies: CompanyBriefs = [], online = false): PlayerProfileDto {
   return {
     id: p.id,
     username: p.username,
@@ -52,6 +53,7 @@ export function toProfileDto(p: PlayerProfile, dynasty: DynastyBrief = null, job
     party: null,
     companies,
     lastSeenAt: p.lastSeenAt.toISOString(),
+    online,
   }
 }
 
@@ -64,6 +66,7 @@ export class PlayersService {
     private readonly world: WorldService,
     private readonly seasons: SeasonsService,
     private readonly audit: AuditService,
+    private readonly presence: PresenceService,
   ) {}
 
   /** Oyuncunun etkin hanedan üyeliği (profil kartlarında gösterilir). */
@@ -103,8 +106,13 @@ export class PlayersService {
   }
 
   async profileDto(p: PlayerProfile) {
-    const [dynasty, job, companies] = await Promise.all([this.dynastyBrief(p.id), this.jobBrief(p.id), this.companyBriefs(p.id)])
-    return toProfileDto(p, dynasty, job, companies)
+    const [dynasty, job, companies, online] = await Promise.all([
+      this.dynastyBrief(p.id),
+      this.jobBrief(p.id),
+      this.companyBriefs(p.id),
+      this.presence.isOnline([p.id]).catch(() => new Set<string>()),
+    ])
+    return toProfileDto(p, dynasty, job, companies, online.has(p.id))
   }
 
   async me(userId: string): Promise<MeDto> {

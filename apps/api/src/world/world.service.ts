@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common'
 import type { WorldEventDto, WorldStatsDto } from '@hanedan/shared'
 import { PrismaService, type Tx } from '../core/prisma.service.js'
+import { PresenceService } from '../core/presence.service.js'
+
+type EventRow = { id: string; kind: string; title: string; body: string; createdAt: Date; actor: { id: string; username: string; avatar: number } | null }
+function eventDto(r: EventRow): WorldEventDto {
+  return { id: r.id, kind: r.kind, title: r.title, body: r.body, actor: r.actor, createdAt: r.createdAt.toISOString() }
+}
 
 export interface HistoryInput {
   kind: string
@@ -19,7 +25,10 @@ export interface HistoryInput {
 /** Dünya gündemi ve tarih arşivi. Olaylar yalnızca gerçek oyuncu eylemlerinden doğar. */
 @Injectable()
 export class WorldService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly presence: PresenceService,
+  ) {}
 
   record(input: HistoryInput, tx?: Tx) {
     const db = tx ?? this.prisma
@@ -45,24 +54,23 @@ export class WorldService {
       take: limit,
       include: { actor: { select: { id: true, username: true, avatar: true } } },
     })
-    return rows.map((r) => ({
-      id: r.id,
-      kind: r.kind,
-      title: r.title,
-      body: r.body,
-      actor: r.actor,
-      createdAt: r.createdAt.toISOString(),
-    }))
+    return rows.map(eventDto)
+  }
+
+  /** Canlı yayın için tek olay (yalnızca dünya gündemine açık olanlar) */
+  async publicEvent(id: string): Promise<WorldEventDto | null> {
+    const r = await this.prisma.historyEvent.findUnique({ where: { id }, include: { actor: { select: { id: true, username: true, avatar: true } } } })
+    return r && r.isPublic ? eventDto(r) : null
   }
 
   async stats(): Promise<WorldStatsDto> {
-    const since = new Date(Date.now() - 5 * 60_000)
-    const [citizens, recentlyActive, dynasties] = await Promise.all([
+    const [citizens, online, dynasties, companies] = await Promise.all([
       this.prisma.playerProfile.count(),
-      this.prisma.playerProfile.count({ where: { lastSeenAt: { gte: since } } }),
+      this.presence.count().catch(() => null),
       this.prisma.dynasty.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.company.count({ where: { status: 'ACTIVE' } }),
     ])
-    // Şirket sistemi Aşama 6'da gelecek; tablo henüz yok, sayı gerçekten sıfır.
-    return { citizens, dynasties, companies: 0, onlineNow: recentlyActive }
+    // Çevrimiçi: şu anda açık Socket.IO bağlantısı olan oyuncu sayısı (Redis); Redis yoksa bilinmiyor (null)
+    return { citizens, dynasties, companies, onlineNow: online }
   }
 }

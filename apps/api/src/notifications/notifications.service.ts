@@ -15,7 +15,7 @@ export interface NotifyInput {
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Bildirim oluşturur. Gerçek zamanlı iletim (Socket.IO) Aşama 7'de eklenecek. */
+  /** Bildirim oluşturur. İşlem tamamlanınca veritabanı tetikleyicisi (pg_notify) Socket.IO ile anında iletir. */
   async notify(input: NotifyInput, tx?: Tx) {
     const db = tx ?? this.prisma
     return db.notification.create({

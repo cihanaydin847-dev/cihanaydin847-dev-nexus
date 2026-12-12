@@ -30,6 +30,11 @@ export async function saveTokens(tokens: AuthTokens | null) {
   await setRefreshToken(tokens?.refreshToken ?? null)
 }
 
+/** Soket bağlantısı için güncel erişim token'ı (yalnızca bellekte) */
+export function getAccessToken() {
+  return accessToken
+}
+
 export function hasAccessToken() {
   return !!accessToken
 }
