@@ -20,6 +20,8 @@ import { BankModule } from './bank/bank.module.js'
 import { CompaniesModule } from './companies/companies.module.js'
 import { ChatModule } from './chat/chat.module.js'
 import { RealtimeModule } from './realtime/realtime.module.js'
+import { MediaModule } from './media/media.module.js'
+import { SportsModule } from './sports/sports.module.js'
 
 @Module({
   imports: [
@@ -45,6 +47,8 @@ import { RealtimeModule } from './realtime/realtime.module.js'
     CompaniesModule,
     ChatModule,
     RealtimeModule,
+    MediaModule,
+    SportsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

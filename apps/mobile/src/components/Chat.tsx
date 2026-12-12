@@ -117,7 +117,7 @@ export function MessageBubble({ m, onHidden }: { m: ChatMessageDto; onHidden: (i
       {reporting ? (
         <View style={s.report} testID="report-form">
           <Choice options={REPORT_REASONS.map((r) => ({ value: r, label: REPORT_REASON_INFO[r] }))} value={reason} onChange={setReason} testIDPrefix="report-reason" />
-          <T variant="caption">Şikâyetler kaydedilir; birden çok oyuncu şikâyet ederse mesaj otomatik gizlenir. Yönetici incelemesi ve itiraz yönetim panelinde (Aşama 12).</T>
+          <T variant="caption">Şikâyetler kaydedilir; birden çok oyuncu şikâyet ederse mesaj otomatik gizlenir. Moderatörler şikâyetleri inceleyip karar verir.</T>
           <Button title="Şikâyeti gönder" variant="danger" onPress={report} loading={busy} testID="report-submit" />
         </View>
       ) : null}

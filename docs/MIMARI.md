@@ -172,7 +172,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
   sorgulanarak kişisel odalara gönderilir; üyelikten çıkan biri mesaj almaz, oda bayatlaması olmaz.
 - **Olaylar:** `notification:new`, `chat:new_message`, `chat:message_hidden`, `world:event`, `economy:transaction`,
   `dynasty:member_joined/left`, `company:share_changed`, `player:online/offline`, `season:phase_changed`, `session:revoked`.
-  Seçim, makam, medya ve diplomasi olayları ilgili aşamalarla eklenecek.
+  `media:article_published` (Aşama 8). Seçim, makam ve diplomasi olayları ilgili aşamalarla eklenecek.
 - **Kaçırılanlar:** bildirimler kalıcıdır; yeniden bağlanan istemci `sync` ile son bildirim kimliğinden sonrasını,
   okunmamış sayılarını ve çevrimiçi sayısını alır. Açık sohbet ekranı `?after=<son mesaj>` ile eksik mesajları çeker.
 - **Oturum güvenliği:** çıkış/oturum iptali ya da hesap askıya alma anında ilgili soketler `session:revoked` alıp kesilir.
@@ -183,7 +183,47 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
   gönderimde tek kayıt. Okunmamış sayacı (`chat_read_states`). Kendi mesajını silme (herkese "silindi" görünür).
 - **Engelleme ve şikâyet:** engelleme iki yönlü özel mesajı yasaklar; engellenenin mesajları geçmişte sunucuda süzülür,
   genel sohbette canlı gelenler istemcide gizlenir. Şikâyetler (`content_reports`) kaydedilir; 3 farklı oyuncu şikâyet
-  edince mesaj otomatik gizlenir. İnceleme ve itiraz yönetici panelinde (Aşama 12). Parti sohbetleri Aşama 9'da.
+  edince mesaj otomatik gizlenir. Moderatör inceleme kuyruğu Aşama 8 ile geldi (`/moderasyon`); tam yönetici paneli Aşama 12. Parti sohbetleri Aşama 9'da.
+
+## Medya (Aşama 8)
+
+- **Kuruluşlar:** gazete, televizyon, radyo, dijital. Kuruluş harcı 1.500 ak (hazineye) + en az 500 ak sermaye
+  (kuruluşun kendi `MEDIA` hesabına), oyuncu başına en fazla 2 kuruluş, etkin adlar benzersiz. Para hareketleri
+  yalnızca defterden: sahibi sermaye ekler, kasadan sahibe ya da çalışana ödeme yapar (gelir vergisi kesilir).
+- **Kadro:** sahibi editör/yazar davet eder (en fazla 10); davet kabul edilmeden üye olunmaz.
+- **Haber akışı:** taslak → (yazar) onaya gönder → (editör/sahibi) yayımla ya da notla reddet; editör doğrudan
+  yayımlayabilir. Yayından kaldırma, manşet (kuruluş başına tek manşet, kısmi benzersiz indeks). Yayımlama
+  aboneleri bildirir ve `media:article_published` canlı olayını yayar (tetikleyici, COMMIT sonrası).
+- **Okur etkileşimi:** okunma oyuncu başına bir kez sayılır (`article_reads`), tepkiler (beğen/beğenme/şaşır/kız),
+  yorumlar (500 karakter, 30 sn'de 5, clientId ile tek kayıt). Aboneye özel haberlerin metni abone olmayana
+  sunucudan hiç gönderilmez.
+- **Abonelik ve reklam:** ücretsiz takip ya da 7 günlük ücretli abonelik (ödeme kuruluş kasasına, transfer vergisi
+  ödeyende); oyuncu ya da yönettiği şirket adına günlük ücretli reklam (en fazla 7 gün). İade yoktur.
+- **Etki puanı:** itibar×2 + abone×5 + son 30 gün okunma/10. Liste bu puana göre sıralanır.
+- **İçerik güvenliği:** başlık/özet/metin/yorum ve reklamda e-posta, IBAN, T.C. kimlik no ve cep telefonu
+  sunucuda reddedilir (`PERSONAL_DATA`); istemci yalnızca önceden uyarır. Haber ve yorumlar şikâyet edilebilir
+  (`content_reports` artık mesaj/haber/yorumdan tam birini hedefler); 3 açık şikâyette içerik gizlenir, haber
+  gizlenince kuruluş itibarı −5 düşer ve `media.crisis` gündem olayı yazılır. Yazar bir kez itiraz eder;
+  moderatör `/moderation/queue` üzerinden geri açar (itibar iade edilir) ya da gizli tutar.
+
+## Spor (Aşama 8)
+
+- **Kulüpler:** futbol (11), basketbol (5), voleybol (6), motor sporları (2). Kuruluş harcı 1.500 ak + en az 500 ak
+  bütçe (`CLUB` hesabı); oyuncu en fazla 1 kulübün başkanı, en fazla 4 kurul üyesi. Sporcular yalnızca gerçek
+  oyunculardır; **boş pozisyonlar NPC ile doldurulmaz**, kulüp ve kadro ekranında "boş" olarak gösterilir.
+- **Transfer:** kulüp gerçek bir oyuncuya imza ücreti, (başka kulüpteyse) bonservis ve 7–60 günlük sözleşme
+  teklif eder. Serbest oyuncuda oyuncunun, kulüplü oyuncuda oyuncu + satıcı kulüp başkanının onayı gerekir.
+  Tamamlanınca tek defter işleminde imza ücreti (gelir vergili) oyuncuya, bonservis (transfer vergili) satıcı
+  kulübe geçer; anahtar `club-transfer:<id>` (iki kez tamamlanamaz). Teklif 3 günde, sözleşme süresinde biter.
+- **Antrenman ve form:** sporcu 20 saatte bir antrenman yapar (+2 form, en fazla 100); ligdeki kulüplerin
+  sporcuları her maç gününde 1 form kaybeder.
+- **Taraftar ve sponsor:** oyuncu her spor dalında bir kulübün taraftarı olabilir; şirketler kulübe sponsor olur
+  (para kulüp kasasına, transfer vergisi ödeyende).
+- **Lig:** her sezon her spor dalı için bir lig. Maç günleri 24 saatte bir zamanlayıcıyla (Redis kilidi) oynanır;
+  çember yöntemiyle eşleşme, tek sayıda kulüpte bay. Sonuç sunucuda kulüp gücünden (en iyi N sporcunun form
+  ortalaması + taraftar ve prestij katkısı + ev sahibi avantajı) ve kriptografik rastgelelikle hesaplanır.
+  Sporcusu olmayan kulüp hükmen yenilir. Sezon bitince lider şampiyon olur: +20 prestij ve gündem olayı;
+  para ödülü yoktur (turnuvalar ve ödüller Aşama 11).
 
 ## Sezon
 
@@ -203,6 +243,7 @@ ilgili sistemlerle (Aşama 4–6) gelecek.
 | `20261212180000_banking` | `SAVINGS` hesap türü; birikim/kredi defter işlem türleri; `tax_policies` (tek satır, oran kısıtları); Devlet Hazinesi sistem hesabı; kredi talebi/teklifi/kredi/kredi olayı tabloları; tek açık talep, tek bekleyen teklif, kendine kredi verememe, tutar ve kapanış biçimi kısıtları |
 | `20261212220000_companies` | Şirket, yetkili, hisse, ortaklar kurulu önerisi/oy, hisse emri/işlemi, ürün, satış, ticari sözleşme/olay tabloları; şirket hesabı; yeni defter işlem türleri; işveren türü `COMPANY`; hisse toplamı ertelenmiş tetikleyicisi, tek genel müdür, tek açık öneri, ad benzersizliği, tutar/biçim kısıtları |
 | `20261213090000_realtime` | Özel mesaj dizisi, sohbet mesajı, okuma durumu, engelleme, içerik şikâyeti tabloları; kanal anahtarı/gizleme/kendini engelleme kısıtları; `pg_notify` yayın tetikleyicileri (bildirim, sohbet, gündem, defter, hanedan üyeliği, hisse işlemi, oturum iptali, hesap durumu) |
+| `20261214090000_media_sports` | Medya kuruluşu, kadro, haber, okunma, tepki, yorum, abonelik, reklam; kulüp, üye, transfer, lig, lig kaydı, maç, sponsorluk, taraftar tabloları; `MEDIA`/`CLUB` hesap türleri ve yeni defter işlem türleri; şikâyetin haber/yorum hedefi (tam bir hedef kısıtı); tek manşet, tek başkan, tek sporcu kulübü, tek açık transfer indeksleri; itibar, haber durumu, sözleşme biçimi kısıtları; haber yayın tetikleyicisi |
 
 Uygulanmış göç dosyaları değiştirilmez; düzeltmeler yeni göçle yapılır.
 
@@ -214,10 +255,11 @@ profil düzenleme, oyuncu profili, hanedan kurma, hanedanlar, hanedan sayfası, 
 yönetmelik/ayarlar, hanedan tarihi, kariyer, iş ilanları, ilan ayrıntısı, işveren paneli, ilan açma, ilan yönetimi, para gönder, birikim, işlem ayrıntısı/iade, krediler, kredi talepleri, kredi teklifi,
 kredi ayrıntısı, borçlar, ekonomi göstergeleri, şirketler, şirket kurma, şirket sayfası, şirket yönetimi, ortaklar kurulu,
 kasa ve rapor, hisse piyasası, hisse ayrıntısı, ticari sözleşmeler, sözleşme teklifi, sözleşme ayrıntısı, sohbetler,
-sohbet (genel/hanedan/şirket/özel), engellenen oyuncular. Kök düzeyde canlı bağlantı sağlayıcısı: bildirim kartı ve bağlantı koptu uyarısı.
+sohbet (genel/hanedan/şirket/özel), engellenen oyuncular, medya, yayın kuruluşu kurma, kuruluş sayfası, kuruluş yönetimi,
+haber yazma, haber, moderasyon kuyruğu (moderatör), spor, kulüp kurma, kulüp sayfası, kulüp yönetimi, transferler, lig. Kök düzeyde canlı bağlantı sağlayıcısı: bildirim kartı ve bağlantı koptu uyarısı.
 
 ## Bilinçli olarak sonraki aşamalara bırakılanlar
 
-Medya/spor (8), siyaset/seçim, parti sohbetleri, devlet ihaleleri, vergi oranlarını değiştirme, Merkez Bankası (9), adalet/diplomasi (10), sezon geçişi (11), yönetici paneli (12).
-Hanedanların doğrudan şirket sahibi olması henüz yoktur (hisseleri yalnızca oyuncular tutar); hangi aşamada ekleneceği belirlenmedi.
+Siyaset/seçim, medyanın seçim desteği, parti sohbetleri, devlet ihaleleri, vergi oranlarını değiştirme, Merkez Bankası (9), adalet/diplomasi (10), sezon geçişi (11), yönetici paneli (12).
+Medya kuruluşu/kulüp satışı ve kapatılması, sporcu maaşları henüz yoktur. Hanedanların doğrudan şirket sahibi olması henüz yoktur (hisseleri yalnızca oyuncular tutar); hangi aşamada ekleneceği belirlenmedi.
 Uygulamada bu bölümler gerçek veri gösterir ya da hangi aşamada açılacaklarını yazar; işlevsiz buton yoktur.

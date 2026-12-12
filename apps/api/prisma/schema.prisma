@@ -124,28 +124,46 @@ model PlayerProfile {
   loansLent           Loan[]               @relation("LoanLender")
   loansBorrowed       Loan[]               @relation("LoanBorrower")
 
-  companiesFounded    Company[]            @relation("CompanyFounder")
+  companiesFounded    Company[]         @relation("CompanyFounder")
   companyRoles        CompanyOfficer[]
   shareHoldings       ShareHolding[]
-  proposalsMade       CompanyProposal[]    @relation("ProposalProposer")
-  proposalsTargeted   CompanyProposal[]    @relation("ProposalTarget")
+  proposalsMade       CompanyProposal[] @relation("ProposalProposer")
+  proposalsTargeted   CompanyProposal[] @relation("ProposalTarget")
   proposalVotes       ProposalVote[]
   shareOrders         ShareOrder[]
-  sharesBought        ShareTrade[]         @relation("TradeBuyer")
-  sharesSold          ShareTrade[]         @relation("TradeSeller")
-  purchases           Sale[]               @relation("SaleBuyerPlayer")
-  purchasesMade       Sale[]               @relation("SaleActor")
-  tradeContractsPayer TradeContract[]      @relation("TradePayerPlayer")
-  tradeContractsPayee TradeContract[]      @relation("TradePayeePlayer")
-  tradeContractsMade  TradeContract[]      @relation("TradeCreator")
+  sharesBought        ShareTrade[]      @relation("TradeBuyer")
+  sharesSold          ShareTrade[]      @relation("TradeSeller")
+  purchases           Sale[]            @relation("SaleBuyerPlayer")
+  purchasesMade       Sale[]            @relation("SaleActor")
+  tradeContractsPayer TradeContract[]   @relation("TradePayerPlayer")
+  tradeContractsPayee TradeContract[]   @relation("TradePayeePlayer")
+  tradeContractsMade  TradeContract[]   @relation("TradeCreator")
 
-  chatMessages     ChatMessage[]
-  directThreadsA   DirectThread[]   @relation("ThreadA")
-  directThreadsB   DirectThread[]   @relation("ThreadB")
-  chatReadStates   ChatReadState[]
-  blocksMade       PlayerBlock[]    @relation("BlockBlocker")
-  blocksReceived   PlayerBlock[]    @relation("BlockBlocked")
-  reportsMade      ContentReport[]
+  chatMessages   ChatMessage[]
+  directThreadsA DirectThread[]  @relation("ThreadA")
+  directThreadsB DirectThread[]  @relation("ThreadB")
+  chatReadStates ChatReadState[]
+  blocksMade     PlayerBlock[]   @relation("BlockBlocker")
+  blocksReceived PlayerBlock[]   @relation("BlockBlocked")
+  reportsMade    ContentReport[]
+
+  outletsOwned       MediaOutlet[]       @relation("OutletOwner")
+  mediaRoles         MediaStaff[]        @relation("StaffPlayer")
+  mediaInvitesSent   MediaStaff[]        @relation("StaffInviter")
+  articlesWritten    Article[]           @relation("ArticleAuthor")
+  articlesPublished  Article[]           @relation("ArticlePublisher")
+  articleReads       ArticleRead[]
+  articleReactions   ArticleReaction[]
+  articleComments    ArticleComment[]
+  mediaSubscriptions MediaSubscription[]
+  adsPlaced          Advertisement[]     @relation("AdBuyerPlayer")
+  adsCreated         Advertisement[]     @relation("AdCreator")
+  sportsRoles        SportsMember[]      @relation("SportsMemberPlayer")
+  sportsInvitesSent  SportsMember[]      @relation("SportsMemberInviter")
+  transfersReceived  SportsTransfer[]    @relation("TransferPlayer")
+  transfersMade      SportsTransfer[]    @relation("TransferCreator")
+  sponsorshipsMade   SportsSponsorship[]
+  clubFandoms        ClubFan[]
 
   @@index([lastSeenAt(sort: Desc)])
   @@map("player_profiles")
@@ -160,6 +178,8 @@ enum AccountOwnerType {
   DYNASTY
   COMPANY
   SYSTEM
+  MEDIA
+  CLUB
 }
 
 enum AccountKind {
@@ -178,6 +198,8 @@ model Account {
   playerId      String?          @map("player_id") @db.Uuid
   dynastyId     String?          @map("dynasty_id") @db.Uuid
   companyId     String?          @map("company_id") @db.Uuid
+  mediaOutletId String?          @map("media_outlet_id") @db.Uuid
+  sportsClubId  String?          @map("sports_club_id") @db.Uuid
   /// Sistem hesapları için sabit kod (ör. MINT)
   systemCode    String?          @unique @map("system_code") @db.VarChar(32)
   name          String           @db.VarChar(80)
@@ -188,11 +210,15 @@ model Account {
   player  PlayerProfile? @relation(fields: [playerId], references: [id], onDelete: Restrict)
   dynasty Dynasty?       @relation(fields: [dynastyId], references: [id], onDelete: Restrict)
   company Company?       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  outlet  MediaOutlet?   @relation(fields: [mediaOutletId], references: [id], onDelete: Restrict)
+  club    SportsClub?    @relation(fields: [sportsClubId], references: [id], onDelete: Restrict)
   entries LedgerEntry[]
 
   @@unique([playerId, kind])
   @@unique([dynastyId, kind])
   @@unique([companyId, kind])
+  @@unique([mediaOutletId, kind])
+  @@unique([sportsClubId, kind])
   @@map("accounts")
 }
 
@@ -218,6 +244,16 @@ enum LedgerTxType {
   COMPANY_SALE
   TRADE_PAYMENT
   COMPANY_LIQUIDATION
+  MEDIA_FOUNDING
+  MEDIA_DEPOSIT
+  MEDIA_PAYOUT
+  SUBSCRIPTION
+  ADVERTISEMENT
+  CLUB_FOUNDING
+  CLUB_DEPOSIT
+  SPONSORSHIP
+  SIGNING_FEE
+  TRANSFER_FEE
 }
 
 /// Bir ekonomik işlem. Girişlerinin toplamı her zaman sıfırdır; kayıtlar değiştirilemez/silinemez.
@@ -276,6 +312,7 @@ model Season {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   historyEvents HistoryEvent[]
+  leagues       SportsLeague[]
 
   @@map("seasons")
 }
@@ -580,7 +617,7 @@ model JobListing {
 
   employerPlayer  PlayerProfile?       @relation("ListingEmployerPlayer", fields: [employerPlayerId], references: [id], onDelete: Restrict)
   employerDynasty Dynasty?             @relation(fields: [employerDynastyId], references: [id], onDelete: Restrict)
-  employerCompany Company? @relation("ListingEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
+  employerCompany Company?             @relation("ListingEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
   createdBy       PlayerProfile?       @relation("ListingCreator", fields: [createdById], references: [id], onDelete: SetNull)
   applications    JobApplication[]
   contracts       EmploymentContract[]
@@ -643,7 +680,7 @@ model EmploymentContract {
   employee        PlayerProfile     @relation("ContractEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
   employerPlayer  PlayerProfile?    @relation("ContractEmployerPlayer", fields: [employerPlayerId], references: [id], onDelete: Restrict)
   employerDynasty Dynasty?          @relation(fields: [employerDynastyId], references: [id], onDelete: Restrict)
-  employerCompany Company? @relation("ContractEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
+  employerCompany Company?          @relation("ContractEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
   events          EmploymentEvent[]
   review          EmployerReview?
 
@@ -686,7 +723,7 @@ model EmployerReview {
   reviewer        PlayerProfile      @relation("ReviewAuthor", fields: [reviewerId], references: [id], onDelete: Restrict)
   employerPlayer  PlayerProfile?     @relation("ReviewEmployerPlayer", fields: [employerPlayerId], references: [id], onDelete: Restrict)
   employerDynasty Dynasty?           @relation(fields: [employerDynastyId], references: [id], onDelete: Restrict)
-  employerCompany Company? @relation("ReviewEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
+  employerCompany Company?           @relation("ReviewEmployerCompany", fields: [employerCompanyId], references: [id], onDelete: Restrict)
 
   @@index([employerPlayerId])
   @@index([employerDynastyId])
@@ -920,6 +957,8 @@ model Company {
   listings     JobListing[]         @relation("ListingEmployerCompany")
   contracts    EmploymentContract[] @relation("ContractEmployerCompany")
   reviews      EmployerReview[]     @relation("ReviewEmployerCompany")
+  ads          Advertisement[]      @relation("AdBuyerCompany")
+  sponsorships SportsSponsorship[]
 
   @@index([status, createdAt(sort: Desc)])
   @@index([sector, status])
@@ -1053,18 +1092,18 @@ model Product {
 
 /// Ürün/hizmet satışı (alıcı oyuncu ya da şirket). Ödeme defter işlemiyle aynı veritabanı işleminde yapılır.
 model Sale {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  productId       String    @map("product_id") @db.Uuid
-  sellerId        String    @map("seller_id") @db.Uuid
-  buyerType       PartyType @map("buyer_type")
-  buyerPlayerId   String?   @map("buyer_player_id") @db.Uuid
-  buyerCompanyId  String?   @map("buyer_company_id") @db.Uuid
-  actorId         String    @map("actor_id") @db.Uuid
-  quantity        Int
-  unitPrice       BigInt    @map("unit_price")
-  total           BigInt
-  transactionId   String    @unique @map("transaction_id") @db.Uuid
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String    @id @default(uuid(7)) @db.Uuid
+  productId      String    @map("product_id") @db.Uuid
+  sellerId       String    @map("seller_id") @db.Uuid
+  buyerType      PartyType @map("buyer_type")
+  buyerPlayerId  String?   @map("buyer_player_id") @db.Uuid
+  buyerCompanyId String?   @map("buyer_company_id") @db.Uuid
+  actorId        String    @map("actor_id") @db.Uuid
+  quantity       Int
+  unitPrice      BigInt    @map("unit_price")
+  total          BigInt
+  transactionId  String    @unique @map("transaction_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   product      Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
   seller       Company        @relation("SaleSeller", fields: [sellerId], references: [id], onDelete: Restrict)
@@ -1222,16 +1261,468 @@ model PlayerBlock {
 model ContentReport {
   id         String       @id @default(uuid(7)) @db.Uuid
   reporterId String       @map("reporter_id") @db.Uuid
-  messageId  BigInt       @map("message_id")
+  messageId  BigInt?      @map("message_id")
+  articleId  String?      @map("article_id") @db.Uuid
+  commentId  String?      @map("comment_id") @db.Uuid
   reason     ReportReason
   note       String       @default("") @db.VarChar(280)
   status     ReportStatus @default(OPEN)
   createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  reporter PlayerProfile @relation(fields: [reporterId], references: [id], onDelete: Cascade)
-  message  ChatMessage   @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  reporter PlayerProfile   @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  message  ChatMessage?    @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  article  Article?        @relation(fields: [articleId], references: [id], onDelete: Restrict)
+  comment  ArticleComment? @relation(fields: [commentId], references: [id], onDelete: Restrict)
 
   @@unique([reporterId, messageId])
+  @@unique([reporterId, articleId])
+  @@unique([reporterId, commentId])
   @@index([status, createdAt])
   @@map("content_reports")
+}
+
+// -----------------------------------------------------------------------------
+// Medya (Aşama 8)
+// -----------------------------------------------------------------------------
+
+enum MediaType {
+  NEWSPAPER
+  TV
+  NEWS_SITE
+  DIGITAL_AGENCY
+  MAGAZINE
+  INDEPENDENT
+}
+
+enum MediaStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum MediaStaffRole {
+  EDITOR
+  WRITER
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+}
+
+enum ArticleCategory {
+  AGENDA
+  POLITICS
+  ECONOMY
+  SPORTS
+  CULTURE
+  OPINION
+}
+
+enum ArticleStatus {
+  DRAFT
+  SUBMITTED
+  PUBLISHED
+  REJECTED
+  HIDDEN
+  RETRACTED
+}
+
+enum ReactionKind {
+  LIKE
+  DISLIKE
+  WOW
+  ANGRY
+}
+
+enum AppealStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model MediaOutlet {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  name              String      @db.VarChar(40)
+  /// Etkin kuruluşlar arasında benzersiz (kısmi indeks)
+  nameKey           String      @map("name_key") @db.VarChar(40)
+  type              MediaType
+  description       String      @default("") @db.VarChar(500)
+  ownerId           String      @map("owner_id") @db.Uuid
+  reputation        Int         @default(50) @db.SmallInt
+  /// 0 → ücretsiz takip; >0 → 7 günlük abonelik ücreti
+  subscriptionPrice BigInt      @default(0) @map("subscription_price")
+  /// 0 → reklam kabul edilmiyor
+  adPricePerDay     BigInt      @default(0) @map("ad_price_per_day")
+  status            MediaStatus @default(ACTIVE)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt          DateTime?   @map("closed_at") @db.Timestamptz(3)
+
+  owner         PlayerProfile       @relation("OutletOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  accounts      Account[]
+  staff         MediaStaff[]
+  articles      Article[]
+  subscriptions MediaSubscription[]
+  ads           Advertisement[]
+
+  @@index([status, reputation(sort: Desc)])
+  @@index([ownerId])
+  @@map("media_outlets")
+}
+
+model MediaStaff {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  outletId    String           @map("outlet_id") @db.Uuid
+  playerId    String           @map("player_id") @db.Uuid
+  role        MediaStaffRole
+  status      MembershipStatus @default(INVITED)
+  invitedById String           @map("invited_by_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  joinedAt    DateTime?        @map("joined_at") @db.Timestamptz(3)
+
+  outlet    MediaOutlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  player    PlayerProfile @relation("StaffPlayer", fields: [playerId], references: [id], onDelete: Restrict)
+  invitedBy PlayerProfile @relation("StaffInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@unique([outletId, playerId])
+  @@index([playerId])
+  @@map("media_staff")
+}
+
+model Article {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  outletId        String          @map("outlet_id") @db.Uuid
+  authorId        String          @map("author_id") @db.Uuid
+  title           String          @db.VarChar(120)
+  summary         String          @default("") @db.VarChar(280)
+  body            String          @db.Text
+  category        ArticleCategory
+  status          ArticleStatus   @default(DRAFT)
+  subscribersOnly Boolean         @default(false) @map("subscribers_only")
+  /// Manşet: kuruluş başına en fazla bir haber (kısmi benzersiz indeks)
+  headline        Boolean         @default(false)
+  reads           Int             @default(0)
+  rejectNote      String          @default("") @map("reject_note") @db.VarChar(280)
+  /// REPORTED: şikâyet eşiği aşıldı · MODERATOR: moderatör gizledi
+  hiddenReason    String?         @map("hidden_reason") @db.VarChar(12)
+  hiddenAt        DateTime?       @map("hidden_at") @db.Timestamptz(3)
+  appealNote      String?         @map("appeal_note") @db.VarChar(500)
+  appealStatus    AppealStatus?   @map("appeal_status")
+  appealedAt      DateTime?       @map("appealed_at") @db.Timestamptz(3)
+  publishedById   String?         @map("published_by_id") @db.Uuid
+  publishedAt     DateTime?       @map("published_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  outlet      MediaOutlet       @relation(fields: [outletId], references: [id], onDelete: Restrict)
+  author      PlayerProfile     @relation("ArticleAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  publishedBy PlayerProfile?    @relation("ArticlePublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  readers     ArticleRead[]
+  reactions   ArticleReaction[]
+  comments    ArticleComment[]
+  reports     ContentReport[]
+
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([outletId, status, publishedAt(sort: Desc)])
+  @@index([authorId, status])
+  @@map("articles")
+}
+
+model ArticleRead {
+  articleId String   @map("article_id") @db.Uuid
+  playerId  String   @map("player_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  article Article       @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  player  PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, playerId])
+  @@index([createdAt])
+  @@map("article_reads")
+}
+
+model ArticleReaction {
+  articleId String       @map("article_id") @db.Uuid
+  playerId  String       @map("player_id") @db.Uuid
+  kind      ReactionKind
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  article Article       @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  player  PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, playerId])
+  @@map("article_reactions")
+}
+
+model ArticleComment {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  articleId    String        @map("article_id") @db.Uuid
+  authorId     String        @map("author_id") @db.Uuid
+  body         String        @db.VarChar(500)
+  clientId     String        @map("client_id") @db.VarChar(64)
+  /// DELETED · REPORTED · MODERATOR
+  hiddenReason String?       @map("hidden_reason") @db.VarChar(12)
+  hiddenAt     DateTime?     @map("hidden_at") @db.Timestamptz(3)
+  appealNote   String?       @map("appeal_note") @db.VarChar(500)
+  appealStatus AppealStatus? @map("appeal_status")
+  appealedAt   DateTime?     @map("appealed_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  article Article         @relation(fields: [articleId], references: [id], onDelete: Restrict)
+  author  PlayerProfile   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  reports ContentReport[]
+
+  @@unique([authorId, clientId])
+  @@index([articleId, createdAt])
+  @@map("article_comments")
+}
+
+model MediaSubscription {
+  outletId  String    @map("outlet_id") @db.Uuid
+  playerId  String    @map("player_id") @db.Uuid
+  /// null → ücretsiz takip; dolu → ücretli aboneliğin bitişi
+  endsAt    DateTime? @map("ends_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  outlet MediaOutlet   @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  player PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([outletId, playerId])
+  @@index([playerId])
+  @@map("media_subscriptions")
+}
+
+model Advertisement {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  outletId       String    @map("outlet_id") @db.Uuid
+  buyerType      PartyType @map("buyer_type")
+  buyerPlayerId  String?   @map("buyer_player_id") @db.Uuid
+  buyerCompanyId String?   @map("buyer_company_id") @db.Uuid
+  createdById    String    @map("created_by_id") @db.Uuid
+  text           String    @db.VarChar(140)
+  amount         BigInt
+  days           Int       @db.SmallInt
+  startsAt       DateTime  @default(now()) @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime  @map("ends_at") @db.Timestamptz(3)
+  transactionId  String    @unique @map("transaction_id") @db.Uuid
+
+  outlet       MediaOutlet    @relation(fields: [outletId], references: [id], onDelete: Restrict)
+  buyerPlayer  PlayerProfile? @relation("AdBuyerPlayer", fields: [buyerPlayerId], references: [id], onDelete: Restrict)
+  buyerCompany Company?       @relation("AdBuyerCompany", fields: [buyerCompanyId], references: [id], onDelete: Restrict)
+  createdBy    PlayerProfile  @relation("AdCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([outletId, endsAt])
+  @@map("advertisements")
+}
+
+// -----------------------------------------------------------------------------
+// Spor (Aşama 8)
+// -----------------------------------------------------------------------------
+
+enum Sport {
+  FOOTBALL
+  BASKETBALL
+  VOLLEYBALL
+  MOTORSPORT
+}
+
+enum ClubStatus {
+  ACTIVE
+  DISSOLVED
+}
+
+enum SportsRole {
+  PRESIDENT
+  BOARD
+  ATHLETE
+}
+
+enum TransferStatus {
+  PROPOSED
+  COMPLETED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+enum LeagueStatus {
+  OPEN
+  FINISHED
+}
+
+model SportsClub {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  name          String     @db.VarChar(40)
+  nameKey       String     @map("name_key") @db.VarChar(40)
+  sport         Sport
+  description   String     @default("") @db.VarChar(500)
+  prestige      Int        @default(0)
+  championships Int        @default(0)
+  status        ClubStatus @default(ACTIVE)
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  dissolvedAt   DateTime?  @map("dissolved_at") @db.Timestamptz(3)
+
+  accounts     Account[]
+  members      SportsMember[]
+  transfersIn  SportsTransfer[]    @relation("TransferClub")
+  transfersOut SportsTransfer[]    @relation("TransferFromClub")
+  entries      SportsLeagueEntry[]
+  homeMatches  SportsMatch[]       @relation("MatchHome")
+  awayMatches  SportsMatch[]       @relation("MatchAway")
+  sponsorships SportsSponsorship[]
+  fans         ClubFan[]
+  wonLeagues   SportsLeague[]      @relation("LeagueChampion")
+
+  @@index([sport, status, prestige(sort: Desc)])
+  @@map("sports_clubs")
+}
+
+model SportsMember {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  clubId         String           @map("club_id") @db.Uuid
+  playerId       String           @map("player_id") @db.Uuid
+  role           SportsRole
+  status         MembershipStatus @default(ACTIVE)
+  /// Sporcu formu (0–100); antrenmanla artar, maç günlerinde erir
+  form           Int              @default(50) @db.SmallInt
+  lastTrainedAt  DateTime?        @map("last_trained_at") @db.Timestamptz(3)
+  contractEndsAt DateTime?        @map("contract_ends_at") @db.Timestamptz(3)
+  invitedById    String?          @map("invited_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  joinedAt       DateTime?        @map("joined_at") @db.Timestamptz(3)
+
+  club      SportsClub     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  player    PlayerProfile  @relation("SportsMemberPlayer", fields: [playerId], references: [id], onDelete: Restrict)
+  invitedBy PlayerProfile? @relation("SportsMemberInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@unique([clubId, playerId])
+  @@index([playerId])
+  @@map("sports_members")
+}
+
+model SportsTransfer {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  clubId         String         @map("club_id") @db.Uuid
+  fromClubId     String?        @map("from_club_id") @db.Uuid
+  playerId       String         @map("player_id") @db.Uuid
+  createdById    String         @map("created_by_id") @db.Uuid
+  signingFee     BigInt         @map("signing_fee")
+  transferFee    BigInt         @default(0) @map("transfer_fee")
+  contractDays   Int            @map("contract_days") @db.SmallInt
+  note           String         @default("") @db.VarChar(280)
+  status         TransferStatus @default(PROPOSED)
+  playerAccepted Boolean        @default(false) @map("player_accepted")
+  sellerAccepted Boolean        @default(false) @map("seller_accepted")
+  transactionId  String?        @unique @map("transaction_id") @db.Uuid
+  expiresAt      DateTime       @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt       DateTime?      @map("closed_at") @db.Timestamptz(3)
+
+  club      SportsClub    @relation("TransferClub", fields: [clubId], references: [id], onDelete: Restrict)
+  fromClub  SportsClub?   @relation("TransferFromClub", fields: [fromClubId], references: [id], onDelete: Restrict)
+  player    PlayerProfile @relation("TransferPlayer", fields: [playerId], references: [id], onDelete: Restrict)
+  createdBy PlayerProfile @relation("TransferCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([playerId, status])
+  @@index([clubId, status])
+  @@index([fromClubId, status])
+  @@map("sports_transfers")
+}
+
+model SportsLeague {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  seasonId       String       @map("season_id") @db.Uuid
+  sport          Sport
+  name           String       @db.VarChar(60)
+  status         LeagueStatus @default(OPEN)
+  /// Oynanan maç günü sayısı
+  round          Int          @default(0)
+  lastMatchdayAt DateTime?    @map("last_matchday_at") @db.Timestamptz(3)
+  championId     String?      @map("champion_id") @db.Uuid
+  finishedAt     DateTime?    @map("finished_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  season   Season              @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  champion SportsClub?         @relation("LeagueChampion", fields: [championId], references: [id], onDelete: Restrict)
+  entries  SportsLeagueEntry[]
+  matches  SportsMatch[]
+
+  @@unique([seasonId, sport])
+  @@map("sports_leagues")
+}
+
+model SportsLeagueEntry {
+  leagueId     String   @map("league_id") @db.Uuid
+  clubId       String   @map("club_id") @db.Uuid
+  played       Int      @default(0)
+  won          Int      @default(0)
+  drawn        Int      @default(0)
+  lost         Int      @default(0)
+  goalsFor     Int      @default(0) @map("goals_for")
+  goalsAgainst Int      @default(0) @map("goals_against")
+  points       Int      @default(0)
+  joinedAt     DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  league SportsLeague @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  club   SportsClub   @relation(fields: [clubId], references: [id], onDelete: Restrict)
+
+  @@id([leagueId, clubId])
+  @@map("sports_league_entries")
+}
+
+model SportsMatch {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  leagueId     String   @map("league_id") @db.Uuid
+  round        Int
+  homeId       String   @map("home_id") @db.Uuid
+  awayId       String   @map("away_id") @db.Uuid
+  homeScore    Int      @map("home_score")
+  awayScore    Int      @map("away_score")
+  /// Güç × 10 (tam sayı olarak saklanır)
+  homeStrength Int      @map("home_strength")
+  awayStrength Int      @map("away_strength")
+  forfeit      Boolean  @default(false)
+  playedAt     DateTime @default(now()) @map("played_at") @db.Timestamptz(3)
+
+  league SportsLeague @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  home   SportsClub   @relation("MatchHome", fields: [homeId], references: [id], onDelete: Restrict)
+  away   SportsClub   @relation("MatchAway", fields: [awayId], references: [id], onDelete: Restrict)
+
+  @@unique([leagueId, round, homeId])
+  @@index([homeId, playedAt(sort: Desc)])
+  @@index([awayId, playedAt(sort: Desc)])
+  @@map("sports_matches")
+}
+
+model SportsSponsorship {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  clubId        String   @map("club_id") @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  createdById   String   @map("created_by_id") @db.Uuid
+  label         String   @db.VarChar(40)
+  amount        BigInt
+  startsAt      DateTime @default(now()) @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime @map("ends_at") @db.Timestamptz(3)
+  transactionId String   @unique @map("transaction_id") @db.Uuid
+
+  club      SportsClub    @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdBy PlayerProfile @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([clubId, endsAt])
+  @@map("sports_sponsorships")
+}
+
+model ClubFan {
+  playerId  String   @map("player_id") @db.Uuid
+  /// Oyuncu her spor dalında yalnız bir kulübü tutabilir
+  sport     Sport
+  clubId    String   @map("club_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  player PlayerProfile @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  club   SportsClub    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, sport])
+  @@index([clubId])
+  @@map("club_fans")
 }

@@ -64,13 +64,15 @@ export class WorldService {
   }
 
   async stats(): Promise<WorldStatsDto> {
-    const [citizens, online, dynasties, companies] = await Promise.all([
+    const [citizens, online, dynasties, companies, outlets, clubs] = await Promise.all([
       this.prisma.playerProfile.count(),
       this.presence.count().catch(() => null),
       this.prisma.dynasty.count({ where: { status: 'ACTIVE' } }),
       this.prisma.company.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.mediaOutlet.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.sportsClub.count({ where: { status: 'ACTIVE' } }),
     ])
     // Çevrimiçi: şu anda açık Socket.IO bağlantısı olan oyuncu sayısı (Redis); Redis yoksa bilinmiyor (null)
-    return { citizens, dynasties, companies, onlineNow: online }
+    return { citizens, dynasties, companies, outlets, clubs, onlineNow: online }
   }
 }

@@ -88,6 +88,19 @@ function RootNavigator() {
         <Stack.Screen name="sohbetler" options={{ title: 'Sohbetler' }} />
         <Stack.Screen name="sohbet/[key]" options={{ title: 'Sohbet' }} />
         <Stack.Screen name="engellenenler" options={{ title: 'Engellenen oyuncular' }} />
+        <Stack.Screen name="medya" options={{ title: 'Medya' }} />
+        <Stack.Screen name="medya-kur" options={{ title: 'Yayın kuruluşu kur', presentation: 'modal' }} />
+        <Stack.Screen name="medya/[id]" options={{ title: 'Yayın kuruluşu' }} />
+        <Stack.Screen name="medya-yonet/[id]" options={{ title: 'Kuruluşu yönet' }} />
+        <Stack.Screen name="haber-yaz" options={{ title: 'Haber yaz' }} />
+        <Stack.Screen name="haber/[id]" options={{ title: 'Haber' }} />
+        <Stack.Screen name="moderasyon" options={{ title: 'Moderasyon' }} />
+        <Stack.Screen name="spor" options={{ title: 'Spor' }} />
+        <Stack.Screen name="kulup-kur" options={{ title: 'Kulüp kur', presentation: 'modal' }} />
+        <Stack.Screen name="kulup/[id]" options={{ title: 'Kulüp' }} />
+        <Stack.Screen name="kulup-yonet/[id]" options={{ title: 'Kulübü yönet' }} />
+        <Stack.Screen name="transferler" options={{ title: 'Transferler' }} />
+        <Stack.Screen name="lig/[id]" options={{ title: 'Lig' }} />
       </Stack.Protected>
     </Stack>
   )

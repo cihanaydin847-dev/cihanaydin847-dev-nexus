@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ArticleBriefDto } from './media.js'
 import type { NotificationDto, SeasonDto, WorldEventDto } from './api.js'
 
 // ----------------------------------------------------------------------------
@@ -128,6 +129,7 @@ export interface ServerEvents {
   'player:offline': (p: { playerId: string; online: number }) => void
   'season:phase_changed': (p: { season: SeasonDto }) => void
   'session:revoked': (p: { reason: string }) => void
+  'media:article_published': (p: { article: ArticleBriefDto }) => void
 }
 
 /** İstemci → sunucu: yeniden bağlanınca kaçırılan bildirimleri ister. */

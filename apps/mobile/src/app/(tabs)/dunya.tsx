@@ -119,13 +119,16 @@ export default function World() {
       </Card>
 
       <SectionHeader title="Kurumlar" />
+      <Card testID="institutions">
+        <NavRow icon="newspaper-variant-outline" title="Medya" text={`Gazete, televizyon, haber siteleri${stats.data ? ` · ${stats.data.outlets} kuruluş` : ''}`} onPress={() => router.push('/medya')} testID="nav-media" />
+        <Divider />
+        <NavRow icon="soccer" title="Spor" text={`Kulüpler, ligler, transferler${stats.data ? ` · ${stats.data.clubs} kulüp` : ''}`} onPress={() => router.push('/spor')} testID="nav-sports" />
+      </Card>
       <Roadmap
         items={[
-          { icon: 'newspaper-variant-outline', title: 'Medya', text: 'Gazete, televizyon ve haber siteleri.', phase: ROADMAP.media! },
           { icon: 'vote-outline', title: 'Siyaset ve seçimler', text: 'Partiler, meclis, hükümet ve kanunlar.', phase: ROADMAP.politics! },
           { icon: 'town-hall', title: 'Devlet makamları', text: 'Vali, Meclis Başkanı, Merkez Bankası Başkanı…', phase: ROADMAP.politics! },
           { icon: 'gavel', title: 'Yargı', text: 'Davalar, deliller, kararlar ve temyiz.', phase: ROADMAP.justice! },
-          { icon: 'soccer', title: 'Spor', text: 'Kulüpler, ligler, transferler.', phase: ROADMAP.sports! },
           { icon: 'handshake-outline', title: 'Diplomasi', text: 'İttifaklar, anlaşmalar, ambargolar.', phase: ROADMAP.diplomacy! },
           { icon: 'trophy-outline', title: 'Sıralamalar ve tarih arşivi', text: 'Sezon şampiyonları ve dünya tarihi.', phase: ROADMAP.seasons! },
         ]}

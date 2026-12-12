@@ -11,6 +11,7 @@ import { PresenceService } from '../core/presence.service.js'
 import { TokenService } from '../auth/token.service.js'
 import { toDto as notificationDto } from '../notifications/notifications.service.js'
 import { WorldService } from '../world/world.service.js'
+import { MediaService } from '../media/media.service.js'
 import { SeasonsService } from '../seasons/seasons.service.js'
 import { ChatAccessService } from '../chat/chat-access.service.js'
 import { ChatService, messageDto } from '../chat/chat.service.js'
@@ -57,6 +58,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     private readonly access: ChatAccessService,
     private readonly chat: ChatService,
     private readonly listener: PgListenerService,
+    private readonly media: MediaService,
   ) {}
 
   async afterInit(server: AppServer) {
@@ -154,6 +156,11 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
       case 'history': {
         const ev = await this.world.publicEvent(String(p.id))
         if (ev) this.server.to(WORLD).emit('world:event', { event: ev })
+        return
+      }
+      case 'article': {
+        const article = await this.media.briefById(String(p.id))
+        if (article) this.server.to(WORLD).emit('media:article_published', { article })
         return
       }
       case 'ledger': {

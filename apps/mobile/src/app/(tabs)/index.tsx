@@ -1,11 +1,12 @@
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useRef } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { ROADMAP, formatAkce, type HomeDto } from '@hanedan/shared'
+import { formatAkce, type HomeDto } from '@hanedan/shared'
 import { Emblem } from '@/components/Emblem'
 import { NotificationRow, TaskRow, TransactionRow, WorldEventRow } from '@/components/Lists'
 import { SeasonCard } from '@/components/SeasonCard'
-import { Card, Divider, EmptyState, ErrorState, Icon, Loading, PhaseBadge, Screen, SectionHeader, T } from '@/components/ui'
+import { ArticleRow } from '@/components/MediaSports'
+import { Card, Divider, EmptyState, ErrorState, Icon, Loading, Screen, SectionHeader, T } from '@/components/ui'
 import { useApi } from '@/lib/useApi'
 import { useRealtime, useRealtimeEvent } from '@/lib/realtime'
 import { colors, fonts, radius, space } from '@/theme'
@@ -27,6 +28,7 @@ export default function Home() {
   useRealtimeEvent('economy:transaction', soon)
   useRealtimeEvent('notification:new', soon)
   useRealtimeEvent('world:event', soon)
+  useRealtimeEvent('media:article_published', soon)
 
   // Ekrana her dönüşte (ör. profil düzenledikten sonra) verileri tazele
   // Sekmeye geri dönüldüğünde sunucudan tazele (ilk yükleme sürerken tekrar istek atma)
@@ -157,7 +159,7 @@ export default function Home() {
       <Card testID="agenda-card">
         <View style={s.worldStats}>
           <MiniStat label="Vatandaş" value={stats.citizens} />
-          <MiniStat label="Son 5 dk aktif" value={stats.onlineNow ?? 0} />
+          <MiniStat label="Çevrimiçi" value={stats.onlineNow ?? 0} />
           <MiniStat label="Hanedan" value={stats.dynasties} />
         </View>
         <Divider />
@@ -173,17 +175,18 @@ export default function Home() {
         )}
       </Card>
 
-      <SectionHeader title="Son haberler" />
-      <Card>
-        <View style={s.rowBetween}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flex: 1 }}>
-            <Icon name="newspaper-variant-outline" color={colors.textMuted} />
-            <T variant="body" style={{ color: colors.textSecondary, fontSize: 14, flex: 1 }}>
-              Haberleri oyuncuların kurduğu medya kuruluşları yazacak. Henüz yayımlanmış haber yok.
-            </T>
-          </View>
-          <PhaseBadge phase={ROADMAP.media!} />
-        </View>
+      <SectionHeader title="Son haberler" action="Medya" onAction={() => router.push('/medya')} />
+      <Card testID="home-news">
+        {data.latestNews.length ? (
+          data.latestNews.map((a, i) => (
+            <View key={a.id}>
+              {i > 0 ? <Divider /> : null}
+              <ArticleRow a={a} testID="home-article" />
+            </View>
+          ))
+        ) : (
+          <EmptyState icon="newspaper-variant-outline" title="Henüz haber yok" text="Haberleri oyuncuların kurduğu medya kuruluşları yazar." />
+        )}
       </Card>
     </Screen>
   )

@@ -6,6 +6,7 @@ import { LedgerService } from '../economy/ledger.service.js'
 import { NotificationsService } from '../notifications/notifications.service.js'
 import { WorldService } from '../world/world.service.js'
 import { SeasonsService } from '../seasons/seasons.service.js'
+import { MediaService } from '../media/media.service.js'
 
 @Injectable()
 export class HomeService {
@@ -16,18 +17,20 @@ export class HomeService {
     private readonly notifications: NotificationsService,
     private readonly world: WorldService,
     private readonly seasons: SeasonsService,
+    private readonly media: MediaService,
   ) {}
 
   async home(userId: string): Promise<HomeDto> {
     const profile = await this.players.requireProfile(userId)
     const account = await this.ledger.mainAccount(profile.id)
-    const [season, recentTransactions, notifications, unreadNotifications, agenda, stats] = await Promise.all([
+    const [season, recentTransactions, notifications, unreadNotifications, agenda, stats, latestNews] = await Promise.all([
       this.seasons.current(),
       this.ledger.statement(account.id, 5),
       this.notifications.list(userId, 5),
       this.notifications.unreadCount(userId),
       this.world.agenda(8),
       this.world.stats(),
+      this.media.latest(5),
     ])
     const dto = await this.players.profileDto(profile)
     return {
@@ -38,6 +41,7 @@ export class HomeService {
       notifications,
       unreadNotifications,
       agenda,
+      latestNews,
       stats,
       tasks: this.tasks(dto.bio, !!dto.dynasty, await this.players.hasEverWorked(profile.id), await this.hasSentTransfer(account.id), await this.ownsCompanyStake(profile.id)),
     }

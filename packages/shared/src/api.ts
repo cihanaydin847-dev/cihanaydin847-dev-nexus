@@ -1,5 +1,6 @@
 // API yanıt tipleri. Tutarlar bigint taşmasın diye string olarak gelir.
 import type { Role, SeasonPhaseId } from './game.js'
+import type { ArticleBriefDto } from './media.js'
 
 export interface ApiErrorBody {
   error: { code: string; message: string; fields?: Record<string, string> }
@@ -100,6 +101,9 @@ export interface WorldStatsDto {
   citizens: number
   dynasties: number
   companies: number
+  /** Etkin yayın kuruluşu ve spor kulübü sayısı */
+  outlets: number
+  clubs: number
   onlineNow: number | null
 }
 
@@ -122,6 +126,8 @@ export interface HomeDto {
   notifications: NotificationDto[]
   unreadNotifications: number
   agenda: WorldEventDto[]
+  /** Son yayımlanan haberler (gerçek oyuncu kuruluşlarından) */
+  latestNews: ArticleBriefDto[]
   stats: WorldStatsDto
   tasks: TaskDto[]
 }

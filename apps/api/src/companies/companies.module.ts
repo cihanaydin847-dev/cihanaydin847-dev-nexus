@@ -17,6 +17,6 @@ import { TradeContractsController } from './trade-contracts.controller.js'
   imports: [LedgerModule, NotificationsModule, WorldModule, SeasonsModule, PlayersModule, CareersCoreModule],
   providers: [CompanyCoreService, CompaniesService, MarketService, TradeContractsService],
   controllers: [CompaniesController, MarketController, TradeContractsController],
-  exports: [CompaniesService, MarketService, TradeContractsService],
+  exports: [CompanyCoreService, CompaniesService, MarketService, TradeContractsService],
 })
 export class CompaniesModule {}
